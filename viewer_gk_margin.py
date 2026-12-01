@@ -15,11 +15,12 @@ from viewer_stack_shadow import N1_TABLE
 
 LIVE_FROM = datetime(2026, 11, 1, 9, 1, tzinfo=UTC8)      # VPS 開啟時間；之前的單不算分組績效
 KEYS = ("GK_MARGIN_ENABLED", "GK_MARGIN_MULT_L", "GK_MARGIN_MULT_S", "MARGIN_PER_TRADE")
+V44_KEYS = ("CT5_ENABLED", "Q20W30_ENABLED")
 GROUP_NAMES = ("低", "中", "高")
 
 
-def read_settings(path: Path) -> dict:
-    """只解析 KEYS；讀不到檔案時回傳空 dict（畫面顯示未知）。"""
+def read_settings(path: Path, keys=KEYS) -> dict:
+    """只解析指定的非機密設定；讀不到檔案時回傳空 dict。"""
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
     except OSError:
@@ -27,7 +28,7 @@ def read_settings(path: Path) -> dict:
     out = {}
     for line in lines:
         key, sep, value = line.strip().partition("=")
-        if sep and key.strip() in KEYS:
+        if sep and key.strip() in keys:
             out[key.strip()] = value.split("#")[0].strip().strip("'\"")
     return out
 

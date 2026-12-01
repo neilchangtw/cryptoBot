@@ -15,6 +15,7 @@ import pandas as pd
 from datetime import timedelta
 
 import paths  # 多實例：共用 K 線快取放程式目錄（所有實例共用）
+import entry_overlays
 
 logger = logging.getLogger("data_feed")
 
@@ -63,13 +64,15 @@ def _write_shared(df, csv_path):
         logger.debug(f"write shared cache failed: {e}")
 
 
-def _fetch_from_binance(symbol, interval, limit, max_retries):
+def _fetch_from_binance(symbol, interval, limit, max_retries, *, start_ms=None, timeout=15):
     """實際打 Binance 公開端點抓 K 線並整理成標準 DataFrame。"""
     params = {"symbol": symbol, "interval": interval, "limit": limit}
+    if start_ms is not None:
+        params["startTime"] = start_ms
     last_err = None
     for attempt in range(max_retries):
         try:
-            resp = requests.get(FUTURES_KLINES_URL, params=params, timeout=15)
+            resp = requests.get(FUTURES_KLINES_URL, params=params, timeout=timeout)
             resp.raise_for_status()
             data = resp.json()
             break
@@ -183,6 +186,47 @@ def fetch_eth_and_btc(eth_limit: int = 500) -> tuple:
     eth_df = fetch_klines("ETHUSDT", "1h", eth_limit)
     btc_df = fetch_klines("BTCUSDT", "1h", 30)  # BTC 只需最近 30 根（用於 context）
     return eth_df, btc_df
+
+
+_entry_history = None
+_ENTRY_COLUMNS = ["datetime", "high", "low", "close"]
+
+
+def fetch_entry_market(eth_closed, *, ct5, q20w30):
+    """沿用每小時已收盤快照，從回測快取和公開 K 線補足缺少的歷史。"""
+    global _entry_history
+    count = entry_overlays.Q20W30_HISTORY if q20w30 else entry_overlays.CT5_HISTORY
+    end = eth_closed["datetime"].iloc[-1]
+    hours = pd.date_range(end=end, periods=count, freq="h")
+    if _entry_history is None:
+        path = os.path.join(paths.CODE_DIR, "data", "ETHUSDT_1h_latest730d.csv")
+        try:
+            _entry_history = pd.read_csv(path, usecols=_ENTRY_COLUMNS, parse_dates=["datetime"])
+        except (OSError, ValueError):
+            _entry_history = eth_closed[_ENTRY_COLUMNS].iloc[:0]
+
+    # 新資料優先；保留已補成功的頁面，讓下根 K 棒可以從缺口繼續。
+    def merge(rows):
+        return (pd.concat([_entry_history, rows[_ENTRY_COLUMNS]], ignore_index=True)
+                .drop_duplicates("datetime", keep="last").set_index("datetime")
+                .reindex(hours).rename_axis("datetime").reset_index())
+
+    _entry_history = merge(eth_closed)
+    for _ in range((count + 998) // 999):
+        missing = _entry_history[_ENTRY_COLUMNS[1:]].isna().any(axis=1)
+        if not missing.any():
+            break
+        start = _entry_history.loc[missing, "datetime"].iloc[0]
+        utc_start = (start - timedelta(hours=8)).tz_localize("UTC")
+        limit = min(999, int((end - start) / entry_overlays.HOUR) + 1)
+        page = _fetch_from_binance("ETHUSDT", "1h", limit, 1,
+                                   start_ms=int(utc_start.timestamp() * 1000), timeout=4)
+        # 只補缺口；成功抓到的資料不覆蓋主循環已採用的報價。
+        page = page[page["datetime"].isin(_entry_history.loc[missing, "datetime"])]
+        if page.empty:
+            break
+        _entry_history = merge(page)
+    return entry_overlays.market_series(_entry_history, ct5=ct5, q20w30=q20w30)[-1]
 
 
 def get_btc_context(btc_df: pd.DataFrame) -> dict:

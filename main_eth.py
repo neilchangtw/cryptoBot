@@ -27,6 +27,7 @@ import paths  # 多實例路徑；必須最先 import（會優先載入 INSTANCE
 import strategy
 import signal_status
 import data_feed
+from entry_overlays import EntryMarket
 import recorder
 import labels  # 中文(英文)詞彙對照
 from executor import Executor
@@ -102,6 +103,22 @@ def setup_logging():
 def now_utc8():
     """取得當前 UTC+8 時間"""
     return datetime.now(timezone(timedelta(hours=8)))
+
+
+def add_entry_market(bar_data, eth_closed, cycle_time, logger):
+    """處理完出場後，以已收盤 K 線計算本小時的進場條件。"""
+    if not (strategy.CT5_ENABLED or strategy.Q20W30_ENABLED):
+        return
+    bar_data["entry_overlay_market"] = EntryMarket()
+    expected = cycle_time.replace(minute=0, second=0, microsecond=0, tzinfo=None) - timedelta(hours=1)
+    if eth_closed["datetime"].iloc[-1] != expected:
+        logger.warning("V44 進場覆蓋：最新已收盤 ETH K 線缺失，略過新倉")
+        return
+    try:
+        bar_data["entry_overlay_market"] = data_feed.fetch_entry_market(
+            eth_closed, ct5=strategy.CT5_ENABLED, q20w30=strategy.Q20W30_ENABLED)
+    except (ConnectionError, OSError, ValueError) as exc:
+        logger.warning("V44 進場覆蓋：無法取得 ETH 歷史 K 線，略過新倉（%s）", exc)
 
 
 def sleep_until_next_hour(offset_seconds=10):
@@ -435,10 +452,12 @@ def _handle_signal(executor, cmd_logger):
             "last_exits": executor.last_exits,
             "monthly_pnl": executor.monthly_pnl,
             "monthly_entries": executor.monthly_entries,
+            "daily_pnl": executor.daily_pnl,
             "positions": executor.positions,
             "consec_losses": executor.consec_losses,
             "consec_loss_cooldown_until": executor.consec_loss_cooldown_until,
             "paused": executor.paused,
+            "entry_policy": executor.entry_policy_status(),
         }
         msg = signal_status.build_signal_status(df, idx, st, html=True)
         send_telegram_message(msg)
@@ -653,6 +672,7 @@ def main():
     logger.info(f"  S: GK<{strategy.S_GK_THRESH} BRK{strategy.BRK_LOOK} TP{strategy.S_TP_PCT*100:.1f}% MH{strategy.S_MAX_HOLD} SN{strategy.S_SAFENET_PCT*100:.1f}%")
     logger.info(f"  Symbol: {SYMBOL} | Notional: ${strategy.NOTIONAL} | Fee: ${strategy.FEE}")
     logger.info(f"  GK 配保證金：{'開 ' + str(strategy.GK_MARGIN_MULT) if strategy.GK_MARGIN_ENABLED else '關'}")
+    logger.info("  V44 進場覆蓋：CT5=%s、Q20W30=%s", strategy.CT5_ENABLED, strategy.Q20W30_ENABLED)
     logger.info(f"=" * 60)
 
     # 初始化 Executor
@@ -713,6 +733,8 @@ def main():
         f"⏱ 已運轉：{executor.bar_counter // 24} 天 {executor.bar_counter % 24} 小時"
     )
     send_telegram_message(startup_msg)
+
+    executor.save_state()
 
     # ── Telegram 指令監聽（背景執行緒）──
     skip_old_updates()  # 跳過啟動前的舊訊息
@@ -1005,6 +1027,14 @@ def main():
             # ── 4. 評估進場信號 ──
             bar_data_for_entry = dict(bar_data)
             bar_data_for_entry["eth_24h_change_pct"] = calc_eth_24h_change(df, idx)
+            add_entry_market(bar_data_for_entry, eth_df.iloc[:idx + 1], t_utc8, logger)
+            market = bar_data_for_entry.get("entry_overlay_market")
+            if market is not None:
+                executor.entry_market = {
+                    "bar_time": bar_time_str[:16],
+                    "vol_rank": market.vol_rank,
+                    "past_return": market.past_return,
+                }
             any_signal = False
 
             # 暫停檢查（/pause 指令）

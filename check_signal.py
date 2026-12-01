@@ -52,8 +52,10 @@ def main():
             "last_exits": raw.get("last_exits", {}),
             "positions": raw.get("positions", {}),
             "paused": raw.get("paused", False),
+            "entry_policy": raw.get("entry_policy"),
             "monthly_pnl": cb.get("monthly_pnl", {}),
             "monthly_entries": cb.get("monthly_entries", {}),
+            "daily_pnl": cb.get("daily_pnl", 0.0),
             "consec_losses": cb.get("consec_losses", 0),
             "consec_loss_cooldown_until": cb.get("consec_loss_cooldown_until", 0),
         }

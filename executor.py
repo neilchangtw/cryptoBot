@@ -25,6 +25,7 @@ from datetime import datetime, timedelta
 from dotenv import load_dotenv
 
 import strategy
+import entry_overlays
 import recorder
 import labels  # 中文(英文)詞彙對照
 import paths  # 多實例路徑（INSTANCE_DIR 分流狀態檔）
@@ -59,6 +60,7 @@ class Executor:
             # 依 PAPER_TRADING 切 eth_state.json / eth_state_live.json（多實例放 INSTANCE_DIR 下）
             state_path = paths.state_file(PAPER_TRADING)
         self.state_path = state_path
+        self.entry_market = {}
 
         # 核心狀態
         self.positions = {}          # {trade_id: position_dict}，所有未平倉持倉
@@ -234,6 +236,20 @@ class Executor:
         except Exception as e:
             logger.error(f"Balance sync failed: {e}")
 
+    def entry_policy_status(self):
+        return {
+            "enabled": strategy.GK_MARGIN_ENABLED,
+            "base": strategy.MARGIN,
+            "leverage": strategy.LEVERAGE,
+            "tiers": {side: {"cuts": list(cuts), "mults": list(strategy.GK_MARGIN_MULT[side])}
+                      for side, cuts in strategy.GK_MARGIN_CUTS.items()},
+            "q20w30": strategy.Q20W30_ENABLED,
+            "ct5": strategy.CT5_ENABLED,
+            "daily_loss_limit": strategy.DAILY_LOSS_LIMIT,
+            "monthly_loss_caps": {"L": strategy.L_MONTHLY_LOSS_CAP, "S": strategy.S_MONTHLY_LOSS_CAP},
+            "market": self.entry_market,
+        }
+
     def save_state(self):
         """儲存狀態到 eth_state.json（持鎖深拷貝 + atomic replace）"""
         # 持鎖 deepcopy 兩層嵌套 dict（positions / daily_stats value 都是 dict），
@@ -246,6 +262,7 @@ class Executor:
                 "account_balance": round(self.account_balance, 4),
                 "bar_counter": self.bar_counter,
                 "last_bar_time": self.last_bar_time,
+                "entry_policy": self.entry_policy_status(),
                 "trade_number": self.trade_number,
                 "daily_stats": copy.deepcopy(self.daily_stats),
                 "circuit_breaker": {
@@ -447,13 +464,21 @@ class Executor:
 
     def _open_position_locked(self, side, sub_strategy, entry_price, bar_counter,
                                signal_indicators, bar_data, btc_context):
+        gk_multiplier = strategy.gk_margin_mult(
+            sub_strategy, signal_indicators.get("gk_pctile_s" if sub_strategy == "S" else "gk_pctile"))
+        market = bar_data.get("entry_overlay_market", entry_overlays.EntryMarket())
+        margin_mult, blocked = entry_overlays.entry_multiplier(
+            sub_strategy, gk_multiplier, market,
+            ct5=strategy.CT5_ENABLED, q20w30=strategy.Q20W30_ENABLED)
+        if blocked:
+            logger.info("ENTRY SKIP %s | %s", sub_strategy, blocked)
+            return None
+
         self.trade_number += 1
         dt_utc8 = bar_data["datetime"]
         dt_utc = dt_utc8 - timedelta(hours=8) if isinstance(dt_utc8, datetime) else dt_utc8
         trade_id = f"{dt_utc8.strftime('%Y%m%d_%H%M%S')}_{sub_strategy}"
 
-        margin_mult = strategy.gk_margin_mult(
-            sub_strategy, signal_indicators.get("gk_pctile_s" if sub_strategy == "S" else "gk_pctile"))
         margin = strategy.MARGIN * margin_mult
         qty = strategy.NOTIONAL * margin_mult / entry_price
 
@@ -598,6 +623,9 @@ class Executor:
             "direction": side.upper(),
             "sub_strategy": sub_strategy,
             "entry_price": round(entry_price, 4),
+            "entry_margin": margin,
+            "entry_margin_mult": margin_mult,
+            "entry_notional": round(entry_price * qty, 8),
             "entry_signal_bar_close": round(signal_close, 4) if signal_close else "",
             "gk_pctile_at_entry": round(gk_pctile, 2) if gk_pctile is not None else "",
             "gk_ratio_at_entry": round(gk_ratio, 6) if gk_ratio is not None else "",
@@ -648,7 +676,8 @@ class Executor:
             f"🛡 安全網 (SafeNet)：${sn_price:.2f}（{safenet_pct*100:.1f}%）\n"
             f"📊 進場趨勢：{labels.regime_label(entry_regime)}\n"
             f"🔋 壓縮能量：{gk_pctile:.1f}\n"
-            + (f"💵 保證金：{margin:.0f}U（× {margin_mult:g}）\n" if strategy.GK_MARGIN_ENABLED else "") +
+            + (f"💵 保證金：{margin:.0f}U（× {margin_mult:g}）\n"
+               if strategy.GK_MARGIN_ENABLED or strategy.CT5_ENABLED else "") +
             f"📝 第 {self.trade_number} 筆" + wrap_private(f" ｜ 💰 金庫 ${self.account_balance:.2f}")
         )
         # 開單是群組需要知道的事件；後續心跳由主循環在仍有持倉時送到群組。

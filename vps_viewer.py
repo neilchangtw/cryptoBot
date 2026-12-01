@@ -33,6 +33,8 @@ from urllib.error import URLError
 from urllib.parse import parse_qs, urlencode, urlparse
 from urllib.request import Request, urlopen
 
+import entry_overlays
+from labels import exit_label
 import viewer_gk_margin
 import viewer_lowvol_shadow
 import viewer_stack_shadow
@@ -243,6 +245,9 @@ def _trade_row(raw: dict, index: int) -> dict | None:
         "hold_hours": _number(raw.get("hold_hours"), None),
         "pnl": pnl,
         "gross_pnl": _number(raw.get("gross_pnl_usd"), None),
+        "entry_margin": _number(raw.get("entry_margin"), None),
+        "entry_margin_mult": _number(raw.get("entry_margin_mult"), None),
+        "entry_notional": _number(raw.get("entry_notional"), None),
         "pnl_pct": _number(raw.get("net_pnl_pct"), None),
         "mae_pct": _first_number(raw, "max_adverse_excursion_pct", "mae_pct"),
         "mfe_pct": _first_number(raw, "max_favorable_excursion_pct", "mfe_pct"),
@@ -420,9 +425,11 @@ def _attach_size(row: dict, schedule, margin=None, gross_pnl=None) -> dict:
     回測明細直接有 Mgn(U)；實戰 trades.csv 沒有保證金欄，先用毛損益 ÷ 價格變動推回名目，
     無法推算（例如進出場同價）時才退回 MARGIN_SCHEDULE。
     """
-    notional = None
-    size_source = None
-    if margin:
+    actual_margin = row.pop("entry_margin", None)
+    actual_mult = row.pop("entry_margin_mult", None)
+    notional = row.pop("entry_notional", None) or None
+    size_source = "實戰記錄" if notional else None
+    if notional is None and margin:
         notional = float(margin) * LEVERAGE
         size_source = "回測明細"
     entry, exit_price = row.get("entry_price"), row.get("exit_price")
@@ -439,9 +446,11 @@ def _attach_size(row: dict, schedule, margin=None, gross_pnl=None) -> dict:
         size_source = "保證金排程"
     row["notional"] = round(notional, 2)
     row["margin"] = round(notional / LEVERAGE / 10) * 10 if size_source == "成交推算" else round(notional / LEVERAGE, 2)
+    if actual_margin is not None:
+        row["margin"] = round(actual_margin, 2)
     row["size_source"] = size_source
     scheduled = _scheduled_margin(row.get("entry_time_display"), schedule)
-    row["margin_mult"] = round(row["margin"] / scheduled, 2) if scheduled else 1.0
+    row["margin_mult"] = actual_mult if actual_mult is not None else round(row["margin"] / scheduled, 2) if scheduled else 1.0
     row["pnl_actual"] = row.get("pnl")
     row["pnl_200u"] = (
         round(float(row["pnl"]) * BASELINE_NOTIONAL / notional, 6)
@@ -595,6 +604,7 @@ class DataStore:
             rows = _backtest_text_rows(path)
         schedule = _margin_schedule()
         for row in rows:
+            row["exit_reason_label"] = exit_label(row.get("exit_reason"), code_first=True)
             _attach_size(
                 row, schedule,
                 margin=row.pop("backtest_margin", None),
@@ -1477,6 +1487,7 @@ class DataStore:
             "side": row.get("side"),
             "entry_time_display": row.get("entry_time_display"),
             "exit_reason": row.get("exit_reason"),
+            "exit_reason_label": row.get("exit_reason_label"),
             "pnl": row.get("pnl"),
         }
         bounds = self.available_date_bounds("backtest")
@@ -1681,28 +1692,59 @@ class DataStore:
 
     def gk_margin(self):
         """GK 配保證金（實盤）的設定、下一筆金額與分組績效；讀不到的欄位回 None。"""
-        cfg = viewer_gk_margin.config(viewer_gk_margin.read_settings(INSTANCE_DIR / ".env"))
+        policy = self._live_entry_policy()
+        cfg = ({key: policy[key] for key in ("enabled", "base", "tiers")} if policy else
+               viewer_gk_margin.config(viewer_gk_margin.read_settings(INSTANCE_DIR / ".env")))
+        overlays = self._v44_entry_settings(policy)
         gk = {"L": None, "S": None}
+        bar_time = None
         try:
-            payload = self.signal().get("gk") or {}
-            gk = {"L": payload.get("L"), "S": payload.get("S")}
+            payload = self.signal()
+            signals = payload.get("gk") or {}
+            gk = {"L": signals.get("L"), "S": signals.get("S")}
+            bar_time = payload.get("evaluated_bar_time")
         except Exception:  # 開單條件失敗不影響這張卡
             pass
+        reported = policy.get("market", {}) if policy else {}
+        market_time = reported.get("bar_time")
+        current = market_time is not None and market_time == bar_time
+        market = (entry_overlays.EntryMarket(reported.get("past_return"), reported.get("vol_rank"))
+                  if current else entry_overlays.EntryMarket())
         nxt = {}
         for side in ("L", "S"):
-            margin, mult = viewer_gk_margin.next_margin(side, gk[side], cfg)
-            nxt[side] = {"gk": gk[side], "margin": margin, "mult": mult}
+            _, n1_mult = viewer_gk_margin.next_margin(side, gk[side], cfg)
+            mult, blocked = entry_overlays.entry_multiplier(
+                side, n1_mult, market, ct5=overlays["CT5_ENABLED"], q20w30=overlays["Q20W30_ENABLED"])
+            margin = None if blocked or gk[side] is None else round(cfg["base"] * mult, 2)
+            nxt[side] = {"gk": gk[side], "margin": margin, "mult": mult, "blocked": blocked}
         try:
             groups = viewer_gk_margin.ledger(self._closed_sorted("live"), cfg)
         except OSError:
             groups = None
-        return {"readonly": True, **cfg, "next": nxt, "groups": groups,
+        return {"readonly": True, **cfg, "next": nxt, "groups": groups, "runtime_confirmed": bool(policy),
+                "entry_settings": overlays, "leverage": policy.get("leverage") if policy else None,
+                "vol_rank": market.vol_rank, "bar_time": bar_time if current else None,
                 "live_from": viewer_gk_margin.LIVE_FROM.strftime("%Y-%m-%d %H:%M")}
+
+    @staticmethod
+    def _live_entry_policy():
+        raw, _ = _read_json(STATE_PATH)
+        return raw.get("entry_policy") if isinstance(raw, dict) else None
+
+    def _v44_entry_settings(self, policy=None):
+        if policy:
+            return {"CT5_ENABLED": policy["ct5"], "Q20W30_ENABLED": policy["q20w30"]}
+        keys = viewer_gk_margin.V44_KEYS
+        settings = viewer_gk_margin.read_settings(INSTANCE_DIR / ".env", keys)
+        return {key: settings.get(key, "N").upper() in ("Y", "YES", "TRUE", "1", "ON")
+                for key in keys}
 
     def stack_shadow(self):
         """V44 三合一 SHADOW 狀態與前瞻紀錄；任何失敗都回「資料不足」，不影響其他卡片。"""
+        policy = self._live_entry_policy()
         base = {"readonly": True, "status": "insufficient", "doc": viewer_stack_shadow.DOC_PATH,
-                "lock_date": viewer_lowvol_shadow.LOCK_TIME.strftime("%Y-%m-%d")}
+                "lock_date": viewer_lowvol_shadow.LOCK_TIME.strftime("%Y-%m-%d"),
+                "runtime_confirmed": bool(policy), "entry_settings": self._v44_entry_settings(policy)}
         try:
             bars, state, returns, error = self._lowvol_snapshot()
             if not state:
@@ -1721,6 +1763,7 @@ class DataStore:
 
     def lowvol_shadow(self, basis="actual"):
         """第 15 輪 Q20W30 的 SHADOW 狀態與影子紀錄；任何失敗都回「資料不足」，不影響其他卡片。"""
+        policy = self._live_entry_policy()
         base = {
             "readonly": True,
             "status": "insufficient",
@@ -1728,6 +1771,7 @@ class DataStore:
             "lock_date": viewer_lowvol_shadow.LOCK_TIME.strftime("%Y-%m-%d"),
             "threshold": viewer_lowvol_shadow.PAUSE_Q,
             "doc": viewer_lowvol_shadow.DOC_PATH,
+            "runtime_confirmed": bool(policy), "entry_settings": self._v44_entry_settings(policy),
         }
         try:
             bars, state, _, error = self._lowvol_snapshot()

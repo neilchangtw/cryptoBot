@@ -85,6 +85,12 @@ class VpsViewerHealthTest(unittest.TestCase):
         self.assertEqual("MH", vps_viewer._exit_code("MaxHold"))
         self.assertEqual("SN", vps_viewer._exit_code("SafeNet"))
 
+    def test_recent_trades_preserve_exit_codes_and_add_chinese_labels(self):
+        first, second = self.store.trades("live")
+        self.assertEqual((first["exit_reason"], first["exit_reason_label"]), ("TP", "TP(止盈)"))
+        self.assertEqual(second["exit_reason_label"], "MaxHold(最長持倉)")
+        self.assertEqual(vps_viewer.exit_label("平保 (BE)", code_first=True), "BE(平保)")
+
     def test_margin_schedule_is_read_without_importing_run_backtest(self):
         schedule = vps_viewer._margin_schedule()
         self.assertEqual(200.0, schedule[0][1])

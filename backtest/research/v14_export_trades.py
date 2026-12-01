@@ -214,6 +214,7 @@ def simulate_v14_detailed(ind, datetimes, start_bar=None,
     rblk_l = ind.get('regime_block_l')
     rblk_s = ind.get('regime_block_s')
     slope = ind.get('slope')  # V25-D: 進場 regime 分類
+    entry_multipliers = ind.get('entry_multipliers')
     n = len(o)
 
     # 保證金時間表 → 每 bar 的縮放係數（200U 基準；None = 全程 1.0 走原始常數路徑）
@@ -474,6 +475,9 @@ def simulate_v14_detailed(ind, datetimes, start_bar=None,
         cbs = scale_arr[i] if scale_arr is not None else 1.0
         l_cb = (d_pnl <= CB_DAILY * cbs or l_m_pnl <= CB_L_MONTH * cbs or i < consec_end)
         s_cb = (d_pnl <= CB_DAILY * cbs or s_m_pnl <= CB_S_MONTH * cbs or i < consec_end)
+        l_mult, s_mult = entry_multipliers[i] if entry_multipliers is not None else (1.0, 1.0)
+        l_cb = l_cb or l_mult <= 0
+        s_cb = s_cb or s_mult <= 0
 
         # L entry: signal bar close 立即進場（與實盤一致）
         if (not lp_active and not l_cb and
@@ -485,6 +489,8 @@ def simulate_v14_detailed(ind, datetimes, start_bar=None,
             lp_entry = ci * (1 + slip) if realistic else ci  # 市價買進付高
             lp_ntl = NOTIONAL * cbs   # 名目/費用在進場 bar 定死（qty 同實盤不變）
             lp_fee = FEE * cbs
+            lp_ntl *= l_mult
+            lp_fee *= l_mult
             lp_bar = i
             lp_held = 0
             lp_mfe = 0.0
@@ -506,6 +512,8 @@ def simulate_v14_detailed(ind, datetimes, start_bar=None,
             sp_entry = ci * (1 - slip) if realistic else ci  # 市價賣出收低
             sp_ntl = NOTIONAL * cbs
             sp_fee = FEE * cbs
+            sp_ntl *= s_mult
+            sp_fee *= s_mult
             sp_bar = i
             sp_held = 0
             sp_mfe = 0.0

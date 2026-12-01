@@ -101,5 +101,6 @@ def shadow_ledger(rows: list[dict], by_time: dict, limit=8) -> dict:
         state = by_time.get(int(opened.timestamp() * 1000))
         (unknown if state is None else blocked if state else normal).append(row)
         recent.append(dict(number=row.get("number"), side=row.get("side"), entry=row.get("entry_time_display"),
-                           exit_reason=row.get("exit_reason"), pnl=row.get("pnl"), blocked=state))
+                           exit_reason=row.get("exit_reason_label", row.get("exit_reason")),
+                           pnl=row.get("pnl"), blocked=state))
     return dict(normal=_group(normal), blocked=_group(blocked), unknown=len(unknown), recent=recent[-limit:][::-1])

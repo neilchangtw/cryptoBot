@@ -117,6 +117,26 @@ class ViewerGkMarginTest(unittest.TestCase):
         self.assertEqual((row["margin"], row["margin_mult"]), (300, 1.5))
         self.assertAlmostEqual(row["pnl_200u"], 58.0 * 4000 / 6000, places=4)
 
+    def test_runtime_300u_entry_amount_requires_current_q20w30_rank(self):
+        store = vps_viewer.DataStore(allow_network=False)
+        policy = viewer_gk_margin.config({"GK_MARGIN_ENABLED": "Y", "MARGIN_PER_TRADE": "300"})
+        policy.update(q20w30=True, ct5=False, leverage=20,
+                      market={"bar_time": "2026-12-01 09:00", "vol_rank": 19.999})
+        signal = {"evaluated_bar_time": "2026-12-01 09:00", "gk": {"L": 20, "S": 5}}
+        with patch.object(store, "_live_entry_policy", return_value=policy), \
+                patch.object(store, "signal", return_value=signal), \
+                patch.object(store, "_closed_sorted", return_value=[]):
+            blocked = store.gk_margin()
+            self.assertIsNone(blocked["next"]["L"]["margin"])
+            self.assertIsNone(blocked["next"]["S"]["margin"])
+            policy["market"]["vol_rank"] = 20.0
+            normal = store.gk_margin()
+            self.assertEqual(normal["base"], 300)
+            self.assertEqual(normal["next"]["L"]["margin"], 450)
+            self.assertEqual(normal["next"]["S"]["margin"], 450)
+            signal["evaluated_bar_time"] = "2026-12-01 10:00"
+            self.assertIsNone(store.gk_margin()["next"]["L"]["margin"])
+
 
 class LotSizeTest(unittest.TestCase):
     def test_smallest_tier_clears_lot(self):
@@ -129,12 +149,14 @@ class LotSizeTest(unittest.TestCase):
 
 
 class ExecutorOpenTest(unittest.TestCase):
-    def open_with(self, enabled, gk):
+    def open_with(self, enabled, gk, *, ct5=False, q20w30=False, market=None, base=200.0):
         import executor as ex
         s = strategy
         indicators = {"gk_pctile": gk, "gk_ratio": 1.0, "close": 2000.0, "ema20": 1990.0,
                       "breakout_15bar_max": 1990.0, "breakout_15bar_min": 1900.0, "sma_slope": 0.0}
         bar = {"datetime": datetime(2026, 11, 2, 10), "eth_24h_change_pct": 1.0}
+        if market is not None:
+            bar["entry_overlay_market"] = market
         fake = MagicMock()
         fake.get_positions.return_value = []
         fake.place_order.side_effect = lambda sym, side, qty, **kw: {"avgPrice": 2000.0, "executedQty": qty, "orderId": 1}
@@ -147,9 +169,16 @@ class ExecutorOpenTest(unittest.TestCase):
         obj.account_balance = 1000.0
         obj.save_state = MagicMock()
         obj._sync_balance = MagicMock()
-        with patch.object(s, "GK_MARGIN_ENABLED", enabled), patch.object(s, "MARGIN", 200.0), patch.object(s, "NOTIONAL", 4000.0), \
+        with patch.object(s, "GK_MARGIN_ENABLED", enabled), patch.object(s, "MARGIN", base), patch.object(s, "NOTIONAL", base * 20), \
+                patch.object(s, "CT5_ENABLED", ct5), patch.object(s, "Q20W30_ENABLED", q20w30), \
                 patch.dict("sys.modules", {"binance_trade": fake}), patch.object(ex, "recorder"), patch.object(ex, "send_telegram_message"):
             obj._open_position_locked("long", "L", 2000.0, 10, indicators, bar, {"btc_close": 60000.0})
+        if not obj.positions:
+            fake.get_positions.assert_not_called()
+            fake.place_order.assert_not_called()
+            self.assertEqual(obj.trade_number, 0)
+            self.assertEqual(obj.monthly_entries, {})
+            return None, None
         return next(iter(obj.positions.values())), fake.place_order.call_args.kwargs["qty"]
 
     def test_qty_scaled_when_enabled(self):
@@ -161,6 +190,24 @@ class ExecutorOpenTest(unittest.TestCase):
         pos, qty = self.open_with(False, 20.0)
         self.assertAlmostEqual(qty, 2.0)
         self.assertEqual(pos["margin_mult"], 1.0)
+
+    def test_ct5_scales_gk_and_q20w30_blocks_before_any_order(self):
+        from entry_overlays import EntryMarket
+
+        pos, qty = self.open_with(True, 20.0, ct5=True, q20w30=True, market=EntryMarket(-0.10, 20.0))
+        self.assertEqual((pos["margin"], pos["margin_mult"], qty), (150.0, 0.75, 1.5))
+        self.assertEqual(self.open_with(True, 20.0, ct5=True, q20w30=True,
+                                        market=EntryMarket(-0.10, 19.999)), (None, None))
+        self.assertEqual(self.open_with(True, 20.0, q20w30=True), (None, None))
+
+    def test_300u_n1_and_q20w30_without_ct5(self):
+        from entry_overlays import EntryMarket
+
+        for gk, margin in ((5, 180), (10, 270), (20, 450)):
+            with self.subTest(gk=gk):
+                pos, qty = self.open_with(True, gk, base=300, q20w30=True, market=EntryMarket(-0.10, 20))
+                self.assertEqual(pos["margin"], margin)
+                self.assertAlmostEqual(qty, margin / 100)
 
 
 if __name__ == "__main__":

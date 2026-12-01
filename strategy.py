@@ -51,6 +51,8 @@ _RISK_SCALE = MARGIN / 200.0
 # GK_MARGIN_ENABLED 預設關閉 = 行為與舊版完全相同。開啟時只改下單數量，進出場與 $ 風控線都不變。
 # GK_MARGIN_MULT_L／S：由低到高三組 GK 的倍數；每筆保證金 = MARGIN_PER_TRADE × 倍數。
 GK_MARGIN_ENABLED = os.getenv("GK_MARGIN_ENABLED", "N").strip().upper() in ("Y", "YES", "TRUE", "1", "ON")
+CT5_ENABLED = os.getenv("CT5_ENABLED", "N").strip().upper() in ("Y", "YES", "TRUE", "1", "ON")
+Q20W30_ENABLED = os.getenv("Q20W30_ENABLED", "N").strip().upper() in ("Y", "YES", "TRUE", "1", "ON")
 GK_MARGIN_CUTS = {"L": (7.766667, 17.2), "S": (11.1, 24.2)}
 
 

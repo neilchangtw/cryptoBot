@@ -11,6 +11,7 @@ gate 順序與 strategy.evaluate_long/short_signal 完全一致，結論 = bot �
 """
 import pandas as pd
 
+import entry_overlays
 import strategy
 
 WEEKDAY_ZH = ["一", "二", "三", "四", "五", "六", "日"]
@@ -44,6 +45,11 @@ def session_windows():
         "L": f"{_days_text(strategy.L_BLOCK_D)}　{_hours_text(strategy.BLOCK_H)} 點",
         "S": f"{_days_text(strategy.S_BLOCK_D)}　{_hours_text(strategy.BLOCK_H)} 點",
     }
+
+
+def _daily_loss(st):
+    policy = st.get("entry_policy") or {}
+    return st.get("daily_pnl", 0.0), policy.get("daily_loss_limit", strategy.DAILY_LOSS_LIMIT)
 
 
 def _side_gates(side, row, st):
@@ -90,6 +96,8 @@ def _side_gates(side, row, st):
         cap = strategy.S_MONTHLY_ENTRY_CAP
         loss_cap = strategy.S_MONTHLY_LOSS_CAP
 
+    policy = st.get("entry_policy") or {}
+    loss_cap = policy.get("monthly_loss_caps", {}).get(side, loss_cap)
     monthly_pnl = (st.get("monthly_pnl", {}) or {}).get(side, 0.0)
     monthly_entries = (st.get("monthly_entries", {}) or {}).get(side, 0)
     pos_count = sum(1 for p in positions.values() if p.get("sub_strategy") == side)
@@ -110,6 +118,19 @@ def _side_gates(side, row, st):
         (monthly_entries < cap, "月進場上限", f"{monthly_entries}/{cap}"),
         (monthly_pnl > loss_cap, "月虧上限", f"${monthly_pnl:+.2f} / ${loss_cap}"),
     ]
+    market = policy.get("market", {})
+    bar_time = str(row["datetime"])[:16]
+    current = market.get("bar_time") == bar_time
+    for key, label, field in (("q20w30", "Q20W30 低波動暫停", "vol_rank"),
+                              ("ct5", "CT5 逆勢減碼", "past_return")):
+        enabled = policy.get(key, getattr(strategy, f"{key.upper()}_ENABLED"))
+        if enabled:
+            value = market.get(field) if current else None
+            _, reason = entry_overlays.entry_multiplier(
+                side, 1.0, entry_overlays.EntryMarket(**{field: value}),
+                ct5=key == "ct5", q20w30=key == "q20w30")
+            detail = reason or (f"百分位 {value:.4f}" if key == "q20w30" else f"30 天報酬 {value:+.2%}")
+            gates.append((not reason, label, detail if current else "等待實戰回報這根 K 線"))
     fire = all(ok for ok, _, _ in gates)
     return gates, fire
 
@@ -194,6 +215,9 @@ def build_signal_status(df, idx, st, html: bool = False) -> str:
         global_block.append("⛔ 已 /pause 暫停開新倉")
     if consec_remain > 0:
         global_block.append(f"🚫 連虧 {consec} 筆冷卻中，剩 {consec_remain}h（L+S 皆停）")
+    daily_pnl, daily_limit = _daily_loss(st)
+    if daily_pnl <= daily_limit:
+        global_block.append(f"⛔ 日虧 {daily_pnl:+.2f}U 已達上限 {daily_limit:.2f}U")
 
     for side in ("L", "S"):
         tag = "📈 L 做多" if side == "L" else "📉 S 做空"
@@ -337,8 +361,12 @@ def build_signal_payload(df, idx, st) -> dict:
         global_blocks.append("已 /pause 暫停開新倉")
     if consec_remain > 0:
         global_blocks.append(f"連虧 {consec} 筆冷卻中，剩 {consec_remain}h")
+    daily_pnl, daily_limit = _daily_loss(st)
+    if daily_pnl <= daily_limit:
+        global_blocks.append(f"日虧 {daily_pnl:+.2f}U 已達上限 {daily_limit:.2f}U")
 
     sides = {}
+    loss_caps = (st.get("entry_policy") or {}).get("monthly_loss_caps", {})
     for side in ("L", "S"):
         gates, fire = _side_gates(side, row, st)
         positions = st.get("positions", {}) or {}
@@ -369,7 +397,7 @@ def build_signal_payload(df, idx, st) -> dict:
                 "monthly_entries": int(monthly_entries),
                 "monthly_entry_cap": int(entry_cap),
                 "monthly_pnl": float(monthly_pnl),
-                "monthly_loss_cap": float(loss_cap),
+                "monthly_loss_cap": float(loss_caps.get(side, loss_cap)),
                 "positions": int(pos_count),
                 "position_cap": int(position_cap),
                 "cooldown_remaining": int(cooldown_remaining),
@@ -395,6 +423,8 @@ def build_signal_payload(df, idx, st) -> dict:
             "thresholds": {"L": float(strategy.L_GK_THRESH), "S": float(strategy.S_GK_THRESH)},
         },
         "global_blocks": global_blocks,
+        "daily_pnl": daily_pnl,
+        "daily_loss_limit": daily_limit,
         "consecutive_losses": int(consec),
         "consecutive_cooldown_remaining": int(consec_remain),
         "paused": paused,

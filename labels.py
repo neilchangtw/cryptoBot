@@ -49,11 +49,18 @@ def _fmt(zh, code):
     return f"{zh} ({code})" if zh else code
 
 
-def exit_label(code):
+def exit_label(code, *, code_first=False):
     code = str(code or "").strip()
     if not code:
         return ""
+    if code_first:
+        # 回測明細可能已格式化為「中文 (英文)」。
+        _, sep, suffix = code.rpartition(" (")
+        if sep and suffix.endswith(")") and suffix[:-1] in _EXIT:
+            code = suffix[:-1]
     zh, canonical = _EXIT.get(code, ("", code))
+    if code_first and zh:
+        return f"{canonical}({zh})"
     return _fmt(zh, canonical)
 
 

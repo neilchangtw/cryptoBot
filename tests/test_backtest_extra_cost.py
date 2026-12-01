@@ -73,6 +73,18 @@ class BacktestExtraCostTests(unittest.TestCase):
         self.assertEqual(len(base), 2)
         self.assertEqual(len(stress), 1)
 
+    def test_v44_entry_multiplier_changes_size_and_excludes_paused_signal(self):
+        self.ind["brk_up"][310] = True
+        self.ind["h"][311] = 104.0
+        self.ind["c"][311] = 101.0
+        multipliers = [(1.0, 1.0)] * len(self.times)
+        self.ind["entry_multipliers"] = multipliers
+        multipliers[310] = (0.45, 1.0)
+        trade, = engine.simulate_v14_detailed(self.ind, self.times, realistic=True)
+        self.assertEqual((trade["margin"], trade["gross_pnl_usd"], trade["fee_usd"]), (90.0, 18.0, 1.8))
+        multipliers[310] = (0.0, 1.0)
+        self.assertEqual(engine.simulate_v14_detailed(self.ind, self.times, realistic=True), [])
+
 
 if __name__ == "__main__":
     unittest.main()

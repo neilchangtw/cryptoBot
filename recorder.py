@@ -101,6 +101,7 @@ TRADES_FIELDS = [
     "backtest_exit_type", "backtest_pnl_usd", "discrepancy_note",
     # 主觀複盤（手動填寫）
     "review_note", "pattern_tag", "lesson",
+    "entry_margin", "entry_margin_mult", "entry_notional",
 ]
 
 DAILY_SUMMARY_FIELDS = [

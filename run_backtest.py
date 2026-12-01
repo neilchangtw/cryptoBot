@@ -168,6 +168,9 @@ def main():
     ap.add_argument("--start", default="", metavar="YYYY-MM-DD", help="開始日期（空=最早）")
     ap.add_argument("--end", default="", metavar="YYYY-MM-DD", help="結束日期（空=最新）")
     ap.add_argument("--symbol", default="ETHUSDT")
+    ap.add_argument("--klines", metavar="PATH", help="指定有完整暖機資料的 1h K 線 CSV")
+    ap.add_argument("--v44-entry-overlays", action="store_true",
+                    help="從 2026-11-01 起使用鎖定 N1 × CT5 × Q20W30 進場規則")
     ap.add_argument("--refresh", action="store_true", help="跑之前先抓最新 730 天 K 線")
     ap.add_argument("-t", "--trades", action="store_true", help="印每筆進出場明細表")
     ap.add_argument("--ideal", action="store_true",
@@ -187,12 +190,16 @@ def main():
         ap.error("--compare-backtest 必須搭配 --live-replay")
     if args.extra_cost < 0:
         ap.error("--extra-cost 不可為負數")
+    if args.refresh and args.klines:
+        ap.error("--refresh 請使用預設快取，或自行更新 --klines 指定的檔案")
+    if args.v44_entry_overlays and (args.symbol != "ETHUSDT" or args.live_replay):
+        ap.error("--v44-entry-overlays 只支援 ETHUSDT K 線回測")
     if args.live_replay:
         return _run_live_replay(args)
     realistic = not args.ideal
     schedule = None if args.flat else MARGIN_SCHEDULE
 
-    csv_path = os.path.join(ROOT, "data", f"{args.symbol}_1h_latest730d.csv")
+    csv_path = args.klines or os.path.join(ROOT, "data", f"{args.symbol}_1h_latest730d.csv")
 
     if args.refresh:
         print(f"抓取最新 {args.symbol} K 線中…")
@@ -254,6 +261,28 @@ def main():
     eng = _load_engine()
     ind = eng.compute_indicators(df)
     datetimes = df["datetime"].values
+    if args.v44_entry_overlays:
+        from entry_overlays import entry_multiplier, market_series
+        from viewer_lowvol_shadow import LOCK_TIME
+        from viewer_stack_shadow import n1_mult
+
+        locked = LOCK_TIME.replace(tzinfo=None)
+        markets = market_series(df.assign(datetime=dt_index), ct5=True, q20w30=True)
+        ready = [time >= locked and market.vol_rank is not None and market.past_return is not None
+                 for time, market in zip(dt_index, markets)]
+        if not any(valid and effective_start <= time <= effective_end for time, valid in zip(dt_index, ready)):
+            ap.error("此區間無 V44 暖機完成的 K 線，請以 --klines 指定較長、連續的資料")
+        ind["entry_multipliers"] = [
+            tuple(entry_multiplier(side, n1_mult(side, gk[i], time.year), market, ct5=True, q20w30=True)[0]
+                  for side, gk in (("L", ind["pctile_L"]), ("S", ind["pctile_S"])))
+            if time >= locked else (1.0, 1.0)
+            for i, (time, market) in enumerate(zip(dt_index, markets))
+        ]
+        missing = sum(effective_start <= time <= effective_end and time >= locked and not valid
+                      for time, valid in zip(dt_index, ready))
+        if missing:
+            coverage_warnings.append(f"⚠️ V44 啟用區間有 {missing} 根 K 線暖機不足，略過新倉")
+        print("V44 進場覆蓋：2026-11-01 起採用鎖定 N1 × CT5 × Q20W30")
 
     # ── 日期過濾（現行唯一回測定義）──
     start_bar = None

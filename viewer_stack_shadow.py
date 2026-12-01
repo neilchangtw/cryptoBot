@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from bisect import bisect_right
 from datetime import datetime
+from math import isclose
 
 from viewer_lowvol_shadow import LOCK_TIME, UTC8
 
@@ -38,7 +39,8 @@ def past_returns(bars: list[dict]) -> dict:
 
 def ct_mult(side: str, r: float) -> float:
     against = (side == "L" and r < 0) or (side == "S" and r > 0)
-    return CT_MULT if against and abs(r) <= CT_LIMIT else 1.0
+    within_limit = abs(r) <= CT_LIMIT or isclose(abs(r), CT_LIMIT, rel_tol=0.0, abs_tol=1e-12)
+    return CT_MULT if against and within_limit else 1.0
 
 
 def n1_mult(side: str, gk, year: int) -> float:
@@ -96,6 +98,7 @@ def shadow_ledger(rows: list[dict], paused_by_time: dict, r_by_time: dict, limit
         pnl, mdd = _curve([row["pnl_actual"] * 200.0 / mean_margin for row, _ in picked])
         live = dict(pnl=pnl, mdd=mdd, mean_margin=round(mean_margin, 1))
     recent = [dict(number=row.get("number"), side=row.get("side"), entry=row.get("entry_time_display"), m=round(m, 2),
+                   exit_reason=row.get("exit_reason_label", row.get("exit_reason")),
                    pnl=round(row["pnl_200u"], 2)) for row, m in picked[-limit:][::-1]]
     return dict(trades=len(picked), unknown=unknown, mean_m=round(mean_m, 3) if mean_m else None,
                 actual_pnl=actual_pnl, actual_mdd=actual_mdd, shadow_pnl=shadow_pnl, shadow_mdd=shadow_mdd, live=live,
