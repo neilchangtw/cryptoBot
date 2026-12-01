@@ -1715,6 +1715,8 @@ class DataStore:
             _, n1_mult = viewer_gk_margin.next_margin(side, gk[side], cfg)
             mult, blocked = entry_overlays.entry_multiplier(
                 side, n1_mult, market, ct5=overlays["CT5_ENABLED"], q20w30=overlays["Q20W30_ENABLED"])
+            if blocked and not current:
+                blocked = "等待實戰回報這根 K 線"
             margin = None if blocked or gk[side] is None else round(cfg["base"] * mult, 2)
             nxt[side] = {"gk": gk[side], "margin": margin, "mult": mult, "blocked": blocked}
         try:

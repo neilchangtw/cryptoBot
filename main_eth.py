@@ -440,26 +440,28 @@ def _handle_analysis(executor, cmd_logger, cmd=""):
         send_telegram_message(f"❌ 分析失敗：{str(e)[:200]}")
 
 
+def _signal_state(executor):
+    return {
+        "bar_counter": executor.bar_counter,
+        "last_exits": executor.last_exits,
+        "monthly_pnl": executor.monthly_pnl,
+        "monthly_entries": executor.monthly_entries,
+        "daily_pnl": executor.daily_pnl,
+        "positions": executor.positions,
+        "consec_losses": executor.consec_losses,
+        "consec_loss_cooldown_until": executor.consec_loss_cooldown_until,
+        "paused": executor.paused,
+        "entry_policy": executor.entry_policy_status(),
+    }
+
+
 def _handle_signal(executor, cmd_logger):
     """即時開單條件檢查（L/S 每個 gate 的 ✅/❌ + 可開單時段）。"""
     try:
-        import signal_status
         eth_df, _btc_df = data_feed.fetch_eth_and_btc()
         df = strategy.compute_indicators(eth_df)
         idx = len(df) - 2  # 最新已收盤 bar，與主迴圈一致
-        st = {
-            "bar_counter": executor.bar_counter,
-            "last_exits": executor.last_exits,
-            "monthly_pnl": executor.monthly_pnl,
-            "monthly_entries": executor.monthly_entries,
-            "daily_pnl": executor.daily_pnl,
-            "positions": executor.positions,
-            "consec_losses": executor.consec_losses,
-            "consec_loss_cooldown_until": executor.consec_loss_cooldown_until,
-            "paused": executor.paused,
-            "entry_policy": executor.entry_policy_status(),
-        }
-        msg = signal_status.build_signal_status(df, idx, st, html=True)
+        msg = signal_status.build_signal_status(df, idx, _signal_state(executor), html=True)
         send_telegram_message(msg)
     except Exception as e:
         cmd_logger.error(f"Signal error: {e}")
@@ -1301,16 +1303,7 @@ def main():
                               and current_weekday not in strategy.S_BLOCK_D)
                 time_now_status = f"L {'✅' if l_time_ok else '❌'}｜S {'✅' if s_time_ok else '❌'}"
 
-                gate_state = {
-                    "bar_counter": executor.bar_counter,
-                    "positions": executor.positions,
-                    "last_exits": executor.last_exits,
-                    "monthly_pnl": executor.monthly_pnl,
-                    "monthly_entries": executor.monthly_entries,
-                    "paused": executor.paused,
-                    "consec_losses": executor.consec_losses,
-                    "consec_loss_cooldown_until": executor.consec_loss_cooldown_until,
-                }
+                gate_state = _signal_state(executor)
                 global_blocks = []
                 if executor.paused:
                     global_blocks.append("/pause 暫停開新倉")
@@ -1332,7 +1325,10 @@ def main():
                         entry_status_lines.append(
                             f"{_side} ❌ {len(_failed)} 個條件未通過")
                         for _label, _detail in _failed:
-                            entry_status_lines.append(f"  • {_label}")
+                            line = f"  • {_label}"
+                            if _label.startswith("Q20W30"):
+                                line += f"：{html_lib.escape(_detail, quote=False)}"
+                            entry_status_lines.append(line)
                     else:
                         entry_status_lines.append(f"{_side} ✅ 條件全部通過")
                         for _ok, _label, _detail in _gates[:4]:
@@ -1457,6 +1453,7 @@ def main():
                     f"<b>🖨 V14</b>｜{up_d}天 {up_h}h\n"
                     f"━━━━━━━━━━━━━━━\n"
                     f"<b>📊 市場</b>\n"
+                    f"訊號 K 線：{bar_time_str[:16]}（台北）\n"
                     f"ETH ${bar_data['close']:.2f}\n"
                     f"GK：{gk_status}\n"
                     f"突破：{brk_status}\n"

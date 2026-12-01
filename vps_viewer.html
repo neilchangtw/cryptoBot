@@ -56,11 +56,12 @@
     .signal-card.blocked { border-color:var(--tooltip-line); }
     .signal-header { display:flex; align-items:center; justify-content:space-between; gap:8px; }
     .signal-header h3, .risk-card h3 { margin:0; font-size:13px; font-weight:500; }
-    .signal-verdict { font-size:13px; font-weight:500; }
+    .signal-verdict { font-size:13px; font-weight:500; white-space:nowrap; }
     .gate-list { display:grid; gap:3px; margin-top:8px; }
-    .gate-row { display:grid; grid-template-columns:18px 102px minmax(0,1fr); gap:5px; align-items:baseline; font-size:12px; line-height:1.45; }
+    .gate-row { display:grid; grid-template-columns:1em minmax(10.5em,max-content) minmax(0,1fr); gap:6px; align-items:baseline; font-size:12px; line-height:1.45; }
     .gate-row.ok .gate-mark { color:var(--green); } .gate-row.fail .gate-mark { color:var(--red); }
-    .gate-label { color:var(--text); } .gate-detail { color:var(--muted); overflow-wrap:anywhere; }
+    .gate-label { color:var(--text); white-space:nowrap; }
+    .gate-detail { color:var(--muted); overflow-wrap:break-word; }
     .signal-blocked { color:var(--orange); font-size:12px; line-height:1.6; margin-top:7px; }
     .risk-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-top:10px; }
     .risk-list { display:grid; grid-template-columns:auto minmax(0,1fr); gap:4px 8px; margin:8px 0 0; font-size:12px; }
@@ -128,7 +129,8 @@
     @media (max-width:900px) { .grid { grid-template-columns:1fr; } .chart-wrap { height:52vh; } .analysis-card.wide canvas { height:380px; } }
     @media (max-width:800px) { .analysis-grid { grid-template-columns:1fr; } }
     @media (max-width:600px) { header { position:static; padding:14px; } main { padding:10px; } h1 { font-size:18px; } .market-price { width:100%; align-items:center; gap:4px 8px; } .market-price-value { font-size:18px; } .market-price-meta { flex-basis:100%; } .stats { grid-template-columns:repeat(2,1fr); } .panel { padding:10px; } .chart-wrap { min-height:280px; height:52vh; } .analysis-card.wide canvas { height:400px; } .analysis-card h3 { font-size:14px; } .chart-summary, .chart-coverage { font-size:11px; line-height:1.6; } .metric-guide { grid-template-columns:1fr; } .metric-guide span { font-size:11px; } .load-status { width:100%; min-height:18px; } button,select,input[type="date"] { min-height:40px; padding:6px 8px; font-size:12px; } .date-range-control { width:100%; } .date-range-control input { flex:1 1 130px; min-width:0; } .date-range-hint { flex-basis:100%; } }
-    @media (max-width:600px) { .signal-grid, .risk-grid, .no-trade-grid { grid-template-columns:1fr; } .gate-row { grid-template-columns:18px 92px minmax(0,1fr); font-size:11px; } .position-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 8px; } .analysis-card.wide.drawdown-card canvas { height:115px; } .trade-drawer { padding:12px; } }
+    @media (max-width:760px) { .signal-grid { grid-template-columns:1fr; } }
+    @media (max-width:600px) { .risk-grid, .no-trade-grid { grid-template-columns:1fr; } .position-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 8px; } .analysis-card.wide.drawdown-card canvas { height:115px; } .trade-drawer { padding:12px; } }
 
     /* Viewer visual system: warm graphite, champagne focus, and stable trading semantics. */
     html { scroll-behavior:smooth; scroll-padding-top:68px; }
@@ -234,7 +236,7 @@
       .chart-summary,.chart-coverage { font-size:11px; line-height:1.55; }
       .metric-guide { grid-template-columns:1fr; }
       .signal-grid,.risk-grid,.no-trade-grid { grid-template-columns:1fr; }
-      .gate-row { grid-template-columns:18px 86px minmax(0,1fr); font-size:11px; }
+      .gate-row { font-size:11px; }
       .position-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px 9px; }
       .position-metric span { font-size:10px; }
       .position-metric strong { font-size:12px; }
@@ -249,7 +251,7 @@
       th,td { padding:9px 8px; }
       .trade-drawer { padding:calc(14px + env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom)); }
     }
-    @media (max-width:360px) { .market-price-meta { font-size:9px; } .position-grid { grid-template-columns:1fr; } .gate-row { grid-template-columns:16px 76px minmax(0,1fr); gap:4px; font-size:10px; } .chart-controls #resetChartView { min-width:54px; font-size:10px; } }
+    @media (max-width:360px) { .market-price-meta { font-size:9px; } .position-grid { grid-template-columns:1fr; } .gate-row { gap:4px; } .chart-controls #resetChartView { min-width:54px; font-size:10px; } }
     @media (prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior:auto !important; transition-duration:.01ms !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; } }
     /* 策略健康度、滾動 MFE、實戰 vs 回測（2026-10 新增；窄螢幕全部單欄） */
     .edge-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.45fr) minmax(0,1.15fr); gap:12px; margin-top:10px; }
@@ -598,7 +600,7 @@
       const request=++gkMarginRequest;let payload=null;
       try{const response=await fetch('/api/gkmargin',{cache:'no-store'});payload=await response.json();if(!response.ok)throw new Error(payload.error||`HTTP ${response.status}`);}
       catch(err){payload={error:err.message};}
-      if(request===gkMarginRequest)renderGkMargin(payload);
+      if(request===gkMarginRequest)preserveReadingPosition(()=>renderGkMargin(payload));
     }
     function renderGkMargin(p){
       const now=$('gkMarginNow'),tiers=$('gkMarginTiers'),groups=$('gkMarginGroups');
@@ -608,7 +610,7 @@
       $('gkMarginLaunch').textContent=`2026/12/01 ${active?'啟用':'啟用計畫'}｜N1＋Q20W30（GK 分組配保證金＋低波動暫停）`;
       const strategyName=[p.enabled?'N1':'',q?'Q20W30':'',ct?'CT5':''].filter(Boolean).join('＋')||'原策略';
       const next=(side,x)=>`${side}｜GK ${x.gk==null?'-':Number(x.gk).toFixed(1)}｜${x.margin==null?esc(x.blocked||'等待 GK 資料'):`${Number(x.margin).toFixed(0)}U × ${p.leverage??'—'} 槓桿`}`;
-      const rank=q?(p.vol_rank==null?'等待實戰回報':'百分位 '+Number(p.vol_rank).toFixed(4)+(p.vol_rank<20?'，暫停新倉':'，通過波動條件')):'關閉';
+      const rank=q?(p.vol_rank==null?(p.bar_time?'歷史 K 線不足':'等待實戰回報'):'百分位 '+Number(p.vol_rank).toFixed(4)+(p.vol_rank<20?'，暫停新倉':'，通過波動條件')):'關閉';
       $('gkMarginUpdated').textContent=p.bar_time?`訊號 K 棒 ${p.bar_time} Asia/Taipei`:(p.runtime_confirmed?'實戰程式回報':'設定預覽');
       now.innerHTML=`<h3>${p.runtime_confirmed?'實戰載入':'等待實戰程式回報'}</h3><div class="edge-big"><b>${strategyName}</b><span>基礎保證金 ${Number(p.base).toFixed(0)}U</span></div><div class="edge-sub">低波動暫停｜${rank}<br>逆勢減碼｜${ct?'開啟':'關閉'}<br>${next('L',p.next.L)}<br>${next('S',p.next.S)}</div>`;
       const row=(side,name,i,label)=>{const t=p.tiers[side];return `<div class="edge-item"><span></span><b>${side} ${label}</b><strong>${(p.base*t.mults[i]).toFixed(0)}U</strong><small>× ${t.mults[i]}</small></div>`;},band=side=>{const c=p.tiers[side].cuts;return [`GK < ${c[0].toFixed(2)}`,`${c[0].toFixed(2)}～${c[1].toFixed(2)}`,`GK ≥ ${c[1].toFixed(2)}`];};
@@ -621,7 +623,7 @@
       const request=++stackRequest;let payload=null;
       try{const response=await fetch('/api/stack',{cache:'no-store'});payload=await response.json();}
       catch(err){payload={status:'insufficient',reason:err.message};}
-      if(request===stackRequest)renderStack(payload);
+      if(request===stackRequest)preserveReadingPosition(()=>renderStack(payload));
     }
     function renderStack(p){
       const now=$('stackNow'),ledger=$('stackLedger'),recent=$('stackRecent');
@@ -643,7 +645,7 @@
       const request=++lowvolRequest,basis=state.basis;let payload=null;
       try{const response=await fetch(`/api/lowvol?basis=${encodeURIComponent(basis)}`,{cache:'no-store'});payload=await response.json();}
       catch(err){payload={status:'insufficient',reason:err.message};}
-      if(request===lowvolRequest)renderLowvol(payload);
+      if(request===lowvolRequest)preserveReadingPosition(()=>renderLowvol(payload));
     }
     function renderLowvol(p){
       const now=$('lowvolNow'),ledger=$('lowvolLedger'),recent=$('lowvolRecent');
@@ -817,8 +819,14 @@
     }
     async function loadMarketPrice(){
       if(state.marketPricePending)return;state.marketPricePending=true;
-      try{const response=await fetch('/api/price',{cache:'no-store'}),payload=await response.json();if(!response.ok)throw new Error(payload.error||`HTTP ${response.status}`);renderMarketPrice(payload);}
-      catch(error){if(state.marketPrice)renderMarketPrice({...state.marketPrice,stale:true,error:error.message});else renderMarketPrice({error:`即時行情讀取失敗：${error.message}`});}
+      try{
+        const response=await fetch('/api/price',{cache:'no-store'}),payload=await response.json();
+        if(!response.ok)throw new Error(payload.error||`HTTP ${response.status}`);
+        preserveReadingPosition(()=>renderMarketPrice(payload));
+      }catch(error){
+        const payload=state.marketPrice?{...state.marketPrice,stale:true,error:error.message}:{error:`即時行情讀取失敗：${error.message}`};
+        preserveReadingPosition(()=>renderMarketPrice(payload));
+      }
       finally{state.marketPricePending=false;}
     }
     function positionDistance(current,target,side,protective=false){const price=numeric(current),level=numeric(target);if(price===null||level===null||price<=0)return null;if(side==='L')return (protective?(price-level):(level-price))/price*100;return (protective?(level-price):(price-level))/price*100;}
@@ -856,7 +864,6 @@
       const message=$('signalMessage'),sides=$('signalSides'),risk=$('signalRisk'),updated=$('signalUpdated');
       if(error==='loading'){message.textContent='正在檢查最新已收盤 K 線與 L／S 開單條件…';sides.innerHTML='<div class="signal-empty">即時條件讀取中…</div>';risk.innerHTML='';updated.textContent='檢查中…';return;}
       if(!payload){message.textContent=error||'目前沒有即時開單條件資料';sides.innerHTML='<div class="signal-empty">暫時無法顯示 Long／Short 條件。</div>';risk.innerHTML='';updated.textContent='';return;}
-      renderPositions(state.data?.positions||[],payload.positions||[]);
       const numberText=value=>Number.isFinite(Number(value))?Number(value).toFixed(1):'-';
       const gk=payload.gk||{},slope=payload.slope_pct;
       message.textContent=`評估最新已收盤 K 線 ${payload.evaluated_bar_time||'-'}｜C=${Number(payload.close).toFixed(2)}｜Regime ${payload.regime||'NA'}｜slope ${slope==null?'-':`${Number(slope)>=0?'+':''}${Number(slope).toFixed(2)}%`}｜GK L ${numberText(gk.L)}%／S ${numberText(gk.S)}%${payload.state_available===false?'｜狀態檔不可用，計數以 0 顯示':''}`;
@@ -871,9 +878,30 @@
     function closeTradeDrawer(){ $('tradeDrawer').hidden=true;$('tradeDrawerBackdrop').hidden=true; }
     async function showTrade(tr,focusChart=false){ const source=state.appliedSelection?.source||state.source;state.highlightedTradeId=String(tr.id);if(focusChart){const entry=Date.parse(tr.entry_time_utc||''),exit=Date.parse(tr.exit_time_utc||'');if(Number.isFinite(entry))focusKline(entry,Number.isFinite(exit)?exit:entry+3600000);else if(Number.isFinite(exit))focusKline(exit-3600000,exit);}else draw();$('tradeDrawer').hidden=false;$('tradeDrawerBackdrop').hidden=false;$('drawerTitle').textContent=`${tr.direction||'-'} #${tr.number||'-'}`;$('drawerSubtitle').textContent='讀取交易詳細…';$('drawerBody').innerHTML='<div class="signal-empty">正在讀取交易與持倉生命週期…</div>';try{const res=await fetch(`/api/trade?source=${encodeURIComponent(source)}&id=${encodeURIComponent(tr.id)}`,{cache:'no-store'}),payload=await res.json();if(!res.ok)throw new Error(payload.error||`HTTP ${res.status}`);renderTradeDrawer(payload);}catch(err){$('drawerSubtitle').textContent='讀取失敗';$('drawerBody').innerHTML=`<div class="error">交易詳細讀取失敗：${esc(err.message)}</div>`;}}
     function showAnalysisGroup(group){ const text=`交易區段 #${group.fromNumber}～#${group.toNumber}（${group.count} 筆）\n期間：${group.firstTime||'-'} → ${group.lastTime||'-'}\n區段淨 PnL：${money(group.pnl)}\n最深 MAE：${group.maeMin==null?'-':group.maeMin.toFixed(2)+'%'}\n最高 MFE：${group.mfeMax==null?'-':group.mfeMax.toFixed(2)+'%'}\n平均 L GK：${group.gkLong==null?'-':group.gkLong.toFixed(1)+'%'}\n平均 S GK：${group.gkShort==null?'-':group.gkShort.toFixed(1)+'%'}`; const tip=$('tooltip');tip.textContent=text;tip.style.display='block';tip.style.left='20px';tip.style.bottom='20px';setTimeout(()=>tip.style.display='none',7000); }
-    function setLoading(loading,result=''){
-      state.loading=loading;const button=$('refresh'),status=$('loadStatus');button.disabled=loading;button.textContent=loading?'更新中…':'重新整理';document.querySelector('main').setAttribute('aria-busy',loading?'true':'false');status.classList.toggle('is-loading',loading);status.classList.toggle('is-error',!loading&&result==='更新失敗');status.textContent=loading?'正在更新 K 線、交易紀錄與分析…':result;
-      if(!loading&&result&&result!=='更新失敗')setTimeout(()=>{if(!state.loading&&status.textContent===result)status.textContent='';},3500);
+    function preserveReadingPosition(update){
+      if(window.scrollY===0){update();return;}
+      const navBottom=Math.max(0,document.querySelector('.section-nav').getBoundingClientRect().bottom);
+      let anchor=null,top=Infinity;
+      for(const section of document.querySelectorAll('#overview, main .panel, #positions, #signalSides, #signalRisk, .analysis-card')){
+        const bounds=section.getBoundingClientRect();
+        if(!bounds.height||bounds.bottom<=navBottom||bounds.top>=window.innerHeight)continue;
+        const nearer=top>navBottom?bounds.top<top:bounds.top<=navBottom&&bounds.top>=top;
+        if(nearer){anchor=section;top=bounds.top;}
+      }
+      // Capture at render time so a scroll made during the fetch stays in effect.
+      update();
+      if(anchor){
+        const delta=anchor.getBoundingClientRect().top-top;
+        if(Math.abs(delta)>=1)window.scrollBy({top:delta,behavior:'instant'});
+      }
+    }
+    function setLoading(loading,result='',background=false){
+      state.loading=loading;
+      if(background)return;
+      const button=$('refresh'),status=$('loadStatus');button.disabled=loading;button.textContent=loading?'更新中…':'重新整理';document.querySelector('main').setAttribute('aria-busy',loading?'true':'false');status.classList.toggle('is-loading',loading);status.classList.toggle('is-error',!loading&&result==='更新失敗');status.textContent=loading?'正在更新 K 線、交易紀錄與分析…':result;
+      if(!loading&&result&&result!=='更新失敗')setTimeout(()=>{
+        if(!state.loading&&status.textContent===result)preserveReadingPosition(()=>{status.textContent='';});
+      },3500);
     }
     function selectionMatches(selection){return selection.source===state.source&&selection.startDate===state.startDate&&selection.endDate===state.endDate&&selection.side===state.side&&selection.basis===state.basis;}
     function showStaleNotice(){
@@ -882,10 +910,18 @@
       const source=selection.source==='live'?'實戰':'回測',side=selection.side==='ALL'?'全部方向':selection.side==='L'?'Long':'Short';
       notice.textContent=`更新失敗；目前仍顯示上次成功載入的 ${source}／${selection.startDate} 至 ${selection.endDate}／${side} 資料（${$('updated').textContent||'更新時間不明'}）。目前篩選尚未成功套用，請勿將舊畫面視為即時狀態。`;notice.hidden=false;
     }
-    async function load(resetView=false){
-      if(state.loading){state.pendingLoad=true;state.pendingResetView=state.pendingResetView||resetView;return;}
+    async function load(resetView=false,background=false){
+      if(state.loading){
+        if(!background){state.pendingLoad=true;state.pendingResetView=state.pendingResetView||resetView;}
+        return;
+      }
       const selection={source:state.source,startDate:state.startDate,endDate:state.endDate,side:state.side,basis:state.basis};let result='更新完成';
-      setLoading(true);setError('');renderSignal(null,'loading');loadGkMargin();
+      preserveReadingPosition(()=>{
+        setLoading(true,'',background);
+        if(!background)setError('');
+        if(!state.data)renderSignal(null,'loading');
+      });
+      loadGkMargin();
       if($('strategyResearch').open){loadLowvol();loadStack();}
       try{
         const query=`source=${encodeURIComponent(selection.source)}&start=${encodeURIComponent(selection.startDate)}&end=${encodeURIComponent(selection.endDate)}&side=${selection.side}&basis=${selection.basis}`;
@@ -900,16 +936,26 @@
         if(selection.source==='live'){if(signalResult?.error)signalError=`即時條件檢查失敗：${signalResult.error.message}`;else if(!signalResult.response.ok)signalError=signalResult.body?.error||`HTTP ${signalResult.response.status}`;else signal=signalResult.body;}
         else signalError='回測資料不提供即時開單條件，切換到實戰即可查看。';
         if(resetView)state.view=null;
-        state.appliedSelection=selection;state.data=payload;state.analysis=analysis;state.signal=signal;$('staleNotice').hidden=true;
+        state.appliedSelection=selection;state.data=payload;state.analysis=analysis;state.signal=signal;
         const trades=payload.trades||[];if(resetView||!trades.some(tr=>String(tr.id)===String(state.highlightedTradeId)))state.highlightedTradeId=trades.length?String(trades[trades.length-1].id):null;
         if(resetView&&state.highlightedTradeId){const selected=trades.find(tr=>String(tr.id)===state.highlightedTradeId),entry=Date.parse(selected?.entry_time_utc||''),exit=Date.parse(selected?.exit_time_utc||'');if(Number.isFinite(entry))focusKline(entry,Number.isFinite(exit)?exit:entry+3600000,false);else if(Number.isFinite(exit))focusKline(exit-3600000,exit,false);}
         let edgeError='';if(edgeResult?.error)edgeError=`策略健康度讀取失敗：${edgeResult.error.message}`;else if(!edgeResult.response.ok)edgeError=edgeResult.body?.error||`HTTP ${edgeResult.response.status}`;
-        render();renderAnalysis(analysis);renderSignal(signal,signalError);renderEdge(edgeError?null:edgeResult.body,edgeError);
+        preserveReadingPosition(()=>{
+          setError('');$('staleNotice').hidden=true;
+          render();renderAnalysis(analysis);renderSignal(signal,signalError);renderEdge(edgeError?null:edgeResult.body,edgeError);
+        });
       }catch(err){
-        if(selectionMatches(selection)){setError(`資料讀取失敗：${err.message}`);renderSignal(null,`資料更新失敗：${err.message}`);showStaleNotice();result='更新失敗';}
+        if(selectionMatches(selection)){
+          preserveReadingPosition(()=>{
+            setError(`資料讀取失敗：${err.message}`);
+            if(!state.data)renderSignal(null,`資料更新失敗：${err.message}`);
+            showStaleNotice();
+          });
+          result='更新失敗';
+        }
         else{state.pendingLoad=true;state.pendingResetView=state.pendingResetView||resetView;result='篩選已變更，正在套用最新條件…';}
       }finally{
-        setLoading(false,result);
+        preserveReadingPosition(()=>setLoading(false,result,background));
         if(state.pendingLoad){const pendingReset=state.pendingResetView;state.pendingLoad=false;state.pendingResetView=false;queueMicrotask(()=>load(pendingReset));}
       }
     }
@@ -970,7 +1016,7 @@
     canvas.addEventListener('pointerup',event=>{pointers.delete(event.pointerId);if(state.gesture?.moved)state.dragged=true;if(pointers.size===0)state.gesture=null;}); canvas.addEventListener('pointercancel',event=>{pointers.delete(event.pointerId);if(pointers.size===0)state.gesture=null;});
     canvas.addEventListener('dblclick',resetView); canvas.addEventListener('click',e=>{if(state.dragged){state.dragged=false;return;}const point=canvasPoint(e);let best=state.hits.find(h=>Number.isFinite(h.w)&&point.x>=h.x&&point.x<=h.x+h.w&&point.y>=h.y&&point.y<=h.y+h.h)||null,dist=1e9;if(!best)state.hits.forEach(h=>{if(!Number.isFinite(h.r))return;const d=Math.hypot(h.x-point.x,h.y-point.y);if(d<h.r&&d<dist){best=h;dist=d;}});if(best)showTrade(best.tr);});
     loadMarketPrice();setInterval(loadMarketPrice,5000);
-    (async()=>{try{await loadMeta();await load(true);}catch(err){setError(`資料讀取失敗：${err.message}`);}})(); setInterval(()=>load(false),60000);
+    (async()=>{try{await loadMeta();await load(true);}catch(err){setError(`資料讀取失敗：${err.message}`);}})(); setInterval(()=>load(false,true),60000);
   </script>
 </body>
 </html>
