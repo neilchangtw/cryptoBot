@@ -961,14 +961,15 @@ class DataStore:
         now = time.time()
         with self._lock:
             cached = self._signal_cache
-            if cached and now - cached[0] < SIGNAL_TTL_SECONDS:
+            if cached and now - cached[0] < SIGNAL_TTL_SECONDS and cached[2] == _mtime(STATE_PATH):
                 return cached[1]
 
         with self._signal_refresh_lock:
             now = time.time()
+            state_version = _mtime(STATE_PATH)
             with self._lock:
                 cached = self._signal_cache
-                if cached and now - cached[0] < SIGNAL_TTL_SECONDS:
+                if cached and now - cached[0] < SIGNAL_TTL_SECONDS and cached[2] == state_version:
                     return cached[1]
 
             env = os.environ.copy()
@@ -1005,7 +1006,7 @@ class DataStore:
                 "cache_ttl_seconds": SIGNAL_TTL_SECONDS,
             })
             with self._lock:
-                self._signal_cache = (time.time(), payload)
+                self._signal_cache = (time.time(), payload, state_version)
             return payload
 
     def meta(self):
@@ -1692,10 +1693,6 @@ class DataStore:
 
     def gk_margin(self):
         """GK 配保證金（實盤）的設定、下一筆金額與分組績效；讀不到的欄位回 None。"""
-        policy = self._live_entry_policy()
-        cfg = ({key: policy[key] for key in ("enabled", "base", "tiers")} if policy else
-               viewer_gk_margin.config(viewer_gk_margin.read_settings(INSTANCE_DIR / ".env")))
-        overlays = self._v44_entry_settings(policy)
         gk = {"L": None, "S": None}
         bar_time = None
         try:
@@ -1705,6 +1702,10 @@ class DataStore:
             bar_time = payload.get("evaluated_bar_time")
         except Exception:  # 開單條件失敗不影響這張卡
             pass
+        policy = self._live_entry_policy()
+        cfg = ({key: policy[key] for key in ("enabled", "base", "tiers")} if policy else
+               viewer_gk_margin.config(viewer_gk_margin.read_settings(INSTANCE_DIR / ".env")))
+        overlays = self._v44_entry_settings(policy)
         reported = policy.get("market", {}) if policy else {}
         market_time = reported.get("bar_time")
         current = market_time is not None and market_time == bar_time
@@ -1726,6 +1727,7 @@ class DataStore:
         return {"readonly": True, **cfg, "next": nxt, "groups": groups, "runtime_confirmed": bool(policy),
                 "entry_settings": overlays, "leverage": policy.get("leverage") if policy else None,
                 "vol_rank": market.vol_rank, "bar_time": bar_time if current else None,
+                "last_report": {"bar_time": market_time, "vol_rank": reported.get("vol_rank")},
                 "live_from": viewer_gk_margin.LIVE_FROM.strftime("%Y-%m-%d %H:%M")}
 
     @staticmethod

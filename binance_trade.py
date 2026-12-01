@@ -7,6 +7,7 @@ Binance Futures 下單模組 (binance_trade.py)
 import os
 import time
 import math
+from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR
 from dotenv import load_dotenv
 from binance.um_futures import UMFutures
 from telegram_notify import send_telegram_message
@@ -475,6 +476,45 @@ def place_order(symbol, side, qty=None, stop_loss=None, take_profit=None,
         return None
 
 
+def place_tp_limit(symbol, position_side, qty, price, client_id):
+    """掛指定方向的 GTC 平倉限價。保留交易所的實際數量及安全的報價刻度。"""
+    _ensure_session()
+    tick, _, min_qty = get_symbol_info(symbol)
+    if qty < min_qty or price <= 0 or tick <= 0:
+        raise ValueError("Invalid TP price or quantity")
+    tick = Decimal(str(tick))
+    rounding = ROUND_CEILING if position_side == "LONG" else ROUND_FLOOR
+    limit = (Decimal(str(price)) / tick).to_integral_value(rounding=rounding) * tick
+    return client.new_order(symbol=symbol, side="SELL" if position_side == "LONG" else "BUY",
+                            positionSide=position_side, type="LIMIT", timeInForce="GTC",
+                            quantity=format(Decimal(str(qty)), "f"), price=format(limit, "f"),
+                            newClientOrderId=client_id)
+
+
+def get_tp_limit(symbol, client_id):
+    _ensure_session()
+    try:
+        return client.query_order(symbol=symbol, origClientOrderId=client_id)
+    except Exception as exc:
+        if getattr(exc, "error_code", None) == -2013:
+            return None
+        raise
+
+
+def cancel_tp_limit(symbol, client_id):
+    _ensure_session()
+    client.cancel_order(symbol=symbol, origClientOrderId=client_id)
+
+
+def get_exit_fills(symbol, position_side, entry_order_id, start_ms):
+    _ensure_session()
+    fills = client.sign_request("GET", "/fapi/v1/userTrades",
+                                {"symbol": symbol, "startTime": start_ms, "limit": 1000})
+    close_side = "SELL" if position_side == "LONG" else "BUY"
+    return [fill for fill in fills if fill["positionSide"] == position_side
+            and fill["side"] == close_side and int(fill["orderId"]) > int(entry_order_id)]
+
+
 def _place_stop_order(symbol, entry_side, qty, price, order_type, tick_size,
                       position_side=None):
     """掛止損/止盈單（Algo Order API + Hedge Mode positionSide）"""
@@ -526,6 +566,7 @@ def cancel_all_orders(symbol=None, position_side=None):
     """
     symbol = symbol or SYMBOL
     global client
+    ok = True
 
     # 取消一般掛單
     try:
@@ -533,7 +574,7 @@ def cancel_all_orders(symbol=None, position_side=None):
             # 只取消特定 positionSide 的掛單
             open_orders = client.get_orders(symbol=symbol)
             for order in open_orders:
-                if order.get("positionSide") == position_side and order.get("status") == "NEW":
+                if order.get("positionSide") == position_side and order.get("status") in ("NEW", "PARTIALLY_FILLED"):
                     client.cancel_order(symbol=symbol, orderId=order["orderId"])
                     print(f"  Cancelled order {order['orderId']} ({position_side})")
         else:
@@ -542,6 +583,7 @@ def cancel_all_orders(symbol=None, position_side=None):
     except Exception as e:
         if "No open orders" not in str(e):
             print(f"cancel_all_orders: {e}")
+            ok = False
 
     # 取消 algo orders
     try:
@@ -557,6 +599,8 @@ def cancel_all_orders(symbol=None, position_side=None):
             print(f"  Cancelled algo order {algo_id} ({order.get('positionSide')})")
     except Exception as e:
         print(f"cancel algo orders error: {e}")
+        ok = False
+    return ok
 
 
 def get_active_sl_sides(symbol=None):

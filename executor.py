@@ -21,7 +21,8 @@ import copy
 import logging
 import random
 import threading
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from dotenv import load_dotenv
 
 import strategy
@@ -34,6 +35,7 @@ from telegram_notify import send_telegram_message, wrap_private
 load_dotenv()
 
 PAPER_TRADING = os.getenv("PAPER_TRADING", "true").lower() == "true"
+PREPLACE_TP_LIMIT = os.getenv("PREPLACE_TP_LIMIT", "false").lower() == "true"
 SYMBOL = os.getenv("SYMBOL", "ETHUSDT")
 INITIAL_BALANCE = float(os.getenv("INITIAL_BALANCE", "1000.0"))
 logger = logging.getLogger("executor")
@@ -137,6 +139,10 @@ class Executor:
             self.account_balance = state.get("account_balance", None)
             self.bar_counter = state.get("bar_counter", 0)
             self.last_bar_time = state.get("last_bar_time", None)
+            prior_policy = state.get("entry_policy") or {}
+            if (prior_policy.get("q20w30") == strategy.Q20W30_ENABLED
+                    and prior_policy.get("ct5") == strategy.CT5_ENABLED):
+                self.entry_market = prior_policy.get("market") or {}
             self.trade_number = state.get("trade_number", 0)
             self.daily_stats = state.get("daily_stats", {})
 
@@ -644,6 +650,23 @@ class Executor:
         }
         recorder.record_trade_open(trade_record)
 
+        if PREPLACE_TP_LIMIT and not PAPER_TRADING and entry_order_id and existing_same_side == 0:
+            tp_pct = strategy.get_l_tp(entry_regime) if side == "long" else -strategy.S_TP_PCT
+            position["tp_limit_id"] = f"tp_{trade_id}"
+            position["tp_start_ms"] = int(dt_utc.replace(tzinfo=timezone.utc).timestamp() * 1000)
+            position["tp_limit_resting"] = True  # 回應不明時，下輪按 client ID 核對。
+            self.save_state()
+            try:
+                if position_side not in (binance_trade.get_active_sl_sides(SYMBOL) or set()):
+                    raise RuntimeError("SafeNet order not confirmed")
+                tp_price = Decimal(str(entry_price)) * (1 + Decimal(str(tp_pct)))
+                binance_trade.place_tp_limit(SYMBOL, position_side, qty, tp_price,
+                                             position["tp_limit_id"])
+                logger.info("Placed TP limit for %s", trade_id)
+            except Exception as exc:
+                logger.warning("TP limit submission unconfirmed for %s: %s", trade_id, exc)
+                send_telegram_message(f"⚠️ {trade_id} 限價止盈掛單待確認，將以交易所回報核對。")
+
         # 同步幣安實際餘額
         self._sync_balance()
 
@@ -696,8 +719,72 @@ class Executor:
             return self._close_position_locked(trade_id, exit_price, exit_reason,
                                                bar_counter, bar_data, btc_context)
 
+    def reconcile_tp_limit(self, trade_id, bar_counter, bar_data, btc_context):
+        """每小時先查已有掛單及倉位，再決定是否評估策略出場。"""
+        import binance_trade as bt
+
+        with self._lock:
+            pos = self.positions[trade_id]
+            position_side = pos["side"].upper()
+            order = bt.get_tp_limit(SYMBOL, pos["tp_limit_id"])
+            pos["tp_limit_resting"] = bool(order and order["status"] in ("NEW", "PARTIALLY_FILLED"))
+            positions = bt.get_positions(SYMBOL, on_error="none")
+            if positions is None:
+                raise ConnectionError("Cannot reconcile TP position")
+            if any(p["position_side"] == position_side and p["size"] > 0 for p in positions):
+                return None
+            return self._close_position_locked(trade_id, bar_data["close"], "External-close",
+                                               bar_counter, bar_data, btc_context, already_flat=True)
+
+    def _settle_tp_limit(self, pos, exit_reason, already_flat):
+        """先撤 TP，再按交易所剩餘數量市價平倉，最後以全部成交回報結算。"""
+        import binance_trade as bt
+
+        position_side = pos["side"].upper()
+        close_side = "SELL" if position_side == "LONG" else "BUY"
+        client_id = pos["tp_limit_id"]
+        order = bt.get_tp_limit(SYMBOL, client_id)
+        if order and order["status"] in ("NEW", "PARTIALLY_FILLED"):
+            try:
+                bt.cancel_tp_limit(SYMBOL, client_id)
+            except Exception:
+                # 撤單與成交競態，必須再查詢終態後才能市價處理。
+                pass
+            order = bt.get_tp_limit(SYMBOL, client_id)
+            if not order or order["status"] not in ("CANCELED", "FILLED", "EXPIRED", "EXPIRED_IN_MATCH"):
+                raise RuntimeError("TP cancellation not confirmed")
+
+        def remaining_qty():
+            positions = bt.get_positions(SYMBOL, on_error="none")
+            if positions is None:
+                raise ConnectionError("Position query failed")
+            return sum(p["size"] for p in positions if p["position_side"] == position_side)
+
+        left = remaining_qty()
+        if left > 0:
+            if already_flat or left > pos["qty"] + 1e-8:
+                raise RuntimeError("Exchange position changed during TP reconciliation")
+            bt.place_order(SYMBOL, close_side, qty=left, reduce_only=True,
+                           strategy_id=f"eth_v10_{pos['sub_strategy']}", position_side=position_side)
+            if remaining_qty() > 0:
+                raise RuntimeError("Market close not confirmed")
+
+        fills = bt.get_exit_fills(SYMBOL, position_side, pos["entry_order_id"], pos["tp_start_ms"])
+        qty = sum(float(fill["qty"]) for fill in fills)
+        if qty <= 0 or abs(qty - pos["qty"]) > 1e-8:
+            raise RuntimeError("Exit fill quantity does not match entry")
+        if not bt.cancel_all_orders(SYMBOL, position_side=position_side):
+            raise RuntimeError("Residual order cleanup not confirmed")
+        if order and order["status"] == "FILLED":
+            exit_reason = "TP"
+        price = sum(float(fill["qty"]) * float(fill["price"]) for fill in fills) / qty
+        commission = sum(float(fill["commission"]) for fill in fills if fill.get("commissionAsset") == "USDT")
+        if any(fill.get("commissionAsset") != "USDT" and float(fill["commission"]) for fill in fills):
+            logger.warning("Non-USDT exit fee omitted from USD accounting for %s", pos["trade_id"])
+        return price, commission, exit_reason
+
     def _close_position_locked(self, trade_id, exit_price, exit_reason,
-                                bar_counter, bar_data, btc_context):
+                                bar_counter, bar_data, btc_context, already_flat=False):
         pos = self.positions.get(trade_id)
         if pos is None:
             logger.warning(f"close_position: {trade_id} not found")
@@ -712,79 +799,86 @@ class Executor:
         exit_commission = 0.0
         close_confirmed = False
         try:
-            import binance_trade
-            import time as _time
-            close_side = "SELL" if side == "long" else "BUY"
-            position_side = "LONG" if side == "long" else "SHORT"
-
-            # 嘗試平倉（最多 2 次）
-            close_result = None
-            for attempt in range(2):
-                close_result = binance_trade.place_order(
-                    SYMBOL, close_side, qty=pos["qty"], reduce_only=True,
-                    strategy_id=f"eth_v10_{sub_strategy}",
-                    position_side=position_side,
-                )
-                if close_result is not None:
-                    break
-                logger.warning(f"Close order attempt {attempt+1} failed for {trade_id}, retrying...")
-                _time.sleep(1)
-
-            if close_result is None:
-                # 確認 Binance 上倉位是否仍在（可能超時但實際已成交）
-                bn_positions = binance_trade.get_positions(SYMBOL)
-                still_open = any(
-                    p.get("position_side") == position_side and p["size"] > 0
-                    for p in bn_positions
-                )
-                if still_open:
-                    logger.error(
-                        f"CRITICAL: Close order FAILED for {trade_id} after 2 attempts. "
-                        f"Binance {position_side} position still open. "
-                        f"Keeping position in state, will retry next bar."
-                    )
-                    send_telegram_message(
-                        f"<b>🚨 平倉失敗！</b>\n"
-                        f"🏷 {trade_id}\n"
-                        f"⚠️ Binance 仍有 {position_side} 持倉\n"
-                        f"🔄 下一根 bar 將自動重試"
-                    )
-                    # 標記本倉位為 pending_exit，下一 bar main loop 會直接以 MARKET
-                    # 強制平倉、不再檢查策略條件（避免 TP 區間已偏離導致漏接出場）
-                    pos["pending_exit"] = exit_reason
-                    self.save_state()
-                    return None  # 不刪除持倉，不取消 SL，下一 bar 重試
-                else:
-                    logger.warning(
-                        f"Close order returned None but Binance {position_side} "
-                        f"appears closed. Proceeding with strategy exit price."
-                    )
-                    close_confirmed = True
+            if pos.get("tp_limit_id"):
+                actual_exit_price, exit_commission, exit_reason = self._settle_tp_limit(
+                    pos, exit_reason, already_flat)
             else:
-                close_confirmed = True
+                import binance_trade
+                import time as _time
+                close_side = "SELL" if side == "long" else "BUY"
+                position_side = "LONG" if side == "long" else "SHORT"
 
-            # 使用實際成交價
-            if close_result:
-                avg = float(close_result.get("avgPrice", 0))
-                if avg > 0:
-                    actual_exit_price = avg
-                    logger.info(f"Actual exit price: ${avg:.4f} (strategy: ${exit_price:.4f})")
-                # 查詢實際手續費
-                close_order_id = close_result.get("orderId")
-                if close_order_id:
-                    comm = binance_trade.get_order_commission(SYMBOL, close_order_id)
-                    if comm is not None:
-                        exit_commission = comm
-                        logger.info(f"Exit commission: ${comm:.4f}")
+                # 嘗試平倉（最多 2 次）
+                close_result = None
+                for attempt in range(2):
+                    close_result = binance_trade.place_order(
+                        SYMBOL, close_side, qty=pos["qty"], reduce_only=True,
+                        strategy_id=f"eth_v10_{sub_strategy}",
+                        position_side=position_side,
+                    )
+                    if close_result is not None:
+                        break
+                    logger.warning(f"Close order attempt {attempt+1} failed for {trade_id}, retrying...")
+                    _time.sleep(1)
 
-            # 只有平倉確認後才取消 SL
-            if close_confirmed:
-                remaining = sum(1 for p in self.positions.values()
-                               if p.get("trade_id") != trade_id
-                               and (("LONG" if p["side"] == "long" else "SHORT") == position_side))
-                if remaining == 0:
-                    binance_trade.cancel_all_orders(SYMBOL, position_side=position_side)
+                if close_result is None:
+                    # 確認 Binance 上倉位是否仍在（可能超時但實際已成交）
+                    bn_positions = binance_trade.get_positions(SYMBOL)
+                    still_open = any(
+                        p.get("position_side") == position_side and p["size"] > 0
+                        for p in bn_positions
+                    )
+                    if still_open:
+                        logger.error(
+                            f"CRITICAL: Close order FAILED for {trade_id} after 2 attempts. "
+                            f"Binance {position_side} position still open. "
+                            f"Keeping position in state, will retry next bar."
+                        )
+                        send_telegram_message(
+                            f"<b>🚨 平倉失敗！</b>\n"
+                            f"🏷 {trade_id}\n"
+                            f"⚠️ Binance 仍有 {position_side} 持倉\n"
+                            f"🔄 下一根 bar 將自動重試"
+                        )
+                        # 標記本倉位為 pending_exit，下一 bar main loop 會直接以 MARKET
+                        # 強制平倉、不再檢查策略條件（避免 TP 區間已偏離導致漏接出場）
+                        pos["pending_exit"] = exit_reason
+                        self.save_state()
+                        return None  # 不刪除持倉，不取消 SL，下一 bar 重試
+                    else:
+                        logger.warning(
+                            f"Close order returned None but Binance {position_side} "
+                            f"appears closed. Proceeding with strategy exit price."
+                        )
+                        close_confirmed = True
+                else:
+                    close_confirmed = True
+
+                # 使用實際成交價
+                if close_result:
+                    avg = float(close_result.get("avgPrice", 0))
+                    if avg > 0:
+                        actual_exit_price = avg
+                        logger.info(f"Actual exit price: ${avg:.4f} (strategy: ${exit_price:.4f})")
+                    # 查詢實際手續費
+                    close_order_id = close_result.get("orderId")
+                    if close_order_id:
+                        comm = binance_trade.get_order_commission(SYMBOL, close_order_id)
+                        if comm is not None:
+                            exit_commission = comm
+                            logger.info(f"Exit commission: ${comm:.4f}")
+
+                # 只有平倉確認後才取消 SL
+                if close_confirmed:
+                    remaining = sum(1 for p in self.positions.values()
+                                   if p.get("trade_id") != trade_id
+                                   and (("LONG" if p["side"] == "long" else "SHORT") == position_side))
+                    if remaining == 0:
+                        binance_trade.cancel_all_orders(SYMBOL, position_side=position_side)
         except Exception as e:
+            if pos.get("tp_limit_id"):
+                pos["pending_exit"] = exit_reason
+                self.save_state()
             logger.error(f"Close order exception: {e}")
             send_telegram_message(f"<b>🚨 平倉異常！</b>\n{trade_id}\n{str(e)[:200]}")
             return None  # 異常時也不刪除持倉
@@ -859,6 +953,7 @@ class Executor:
             "MaxHold": "⏰ 時間到，強制下課",
             "MH-ext": "⏰ 延長賽結束，收工",
             "BE": "🔄 平保出場，保本離場",
+            "External-close": "🔄 交易所已平倉",
         }
         exit_text = exit_map.get(exit_reason, exit_reason)
         if pnl_usd > 0:

@@ -19,6 +19,16 @@ def bars(count):
 
 
 class EntryOverlayTests(unittest.TestCase):
+    def test_hourly_cache_fetched_before_boundary_is_not_reused_after_boundary(self):
+        old, fresh = bars(2), bars(3)
+        with patch.object(data_feed, "_cache", {("ETHUSDT", "1h"): {"time": 3599, "df": old}}), \
+                patch.object(data_feed, "_SHARED", False), \
+                patch.object(data_feed.time, "time", return_value=3610), \
+                patch.object(data_feed, "_fetch_from_binance", return_value=fresh) as fetch:
+            result = data_feed.fetch_klines("ETHUSDT", "1h", 2)
+        self.assertTrue(result.equals(fresh))
+        fetch.assert_called_once()
+
     def test_signal_reports_live_low_volatility_and_daily_loss_blocks(self):
         frame = pd.DataFrame([{
             "datetime": pd.Timestamp("2026-12-01 09:00"), "close": 101.0,

@@ -43,7 +43,8 @@ def _read_shared(csv_path, min_rows):
     try:
         if not os.path.exists(csv_path):
             return None
-        if time.time() - os.path.getmtime(csv_path) >= _SHARED_TTL:
+        now, modified = time.time(), os.path.getmtime(csv_path)
+        if now - modified >= _SHARED_TTL or (csv_path.endswith("_1h.csv") and modified // 3600 != now // 3600):
             return None
         df = pd.read_csv(csv_path, parse_dates=["datetime"])
         if len(df) < min_rows:
@@ -160,8 +161,11 @@ def fetch_klines(symbol: str = "ETHUSDT", interval: str = "1h",
     """
     cache_key = (symbol, interval)
     now = time.time()
-    if cache_key in _cache and now - _cache[cache_key]["time"] < _CACHE_TTL:
-        return _cache[cache_key]["df"].copy()
+    cached = _cache.get(cache_key)
+    if (cached and now - cached["time"] < _CACHE_TTL
+            and (interval != "1h" or cached["time"] // 3600 == now // 3600)
+            and len(cached["df"]) >= limit):
+        return cached["df"].copy()
 
     if _SHARED:
         df = _shared_fetch(symbol, interval, limit, max_retries)

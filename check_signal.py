@@ -41,6 +41,10 @@ def main():
 
     state_path = paths.state_file(paper)  # 多實例：INSTANCE_DIR 下；未設則程式目錄
 
+    eth_df, _ = data_feed.fetch_eth_and_btc()
+    df = strategy.compute_indicators(eth_df)
+    idx = len(df) - 2  # 最新已收盤 bar
+
     st = {}
     state_available = os.path.exists(state_path)
     if state_available:
@@ -64,9 +68,6 @@ def main():
 
     if not args.json:
         print(f"資料來源：{'模擬' if paper else '正式'} {os.path.basename(state_path)}（即時抓 K 線中…）\n")
-    eth_df, _ = data_feed.fetch_eth_and_btc()
-    df = strategy.compute_indicators(eth_df)
-    idx = len(df) - 2  # 最新已收盤 bar
     if args.json:
         payload = signal_status.build_signal_payload(df, idx, st)
         payload.update({

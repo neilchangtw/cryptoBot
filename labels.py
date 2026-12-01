@@ -18,6 +18,7 @@ _EXIT = {
     "MH": ("最長持倉", "MaxHold"),
     "MHx": ("延長超時", "MH-ext"),
     "BE": ("平保", "BE"),
+    "External-close": ("交易所已平倉", "External-close"),
     # 實盤 exit_type / strategy.py reason 全名
     "SafeNet": ("安全網", "SafeNet"),
     "MFE-trail": ("浮盈回吐", "MFE-trail"),

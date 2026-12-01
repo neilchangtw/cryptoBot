@@ -883,6 +883,9 @@ def main():
                 bn_sides = {bp.get("position_side") for bp in bn_pos if bp["size"] > 0}
                 for ps, qty in internal_sides.items():
                     if ps not in bn_sides:
+                        if any(p.get("tp_limit_id") and p["side"].upper() == ps
+                               for p in executor.positions.values()):
+                            continue  # 預掛 TP 的倉位在出場區核對交易所成交。
                         logger.error(
                             f"GHOST: Internal {ps} position (qty={qty:.4f}) "
                             f"not found on Binance!"
@@ -911,6 +914,18 @@ def main():
 
                 # 更新追蹤（MAE/MFE）
                 executor.update_tracking(trade_id, bar_data, executor.bar_counter)
+
+                if pos.get("tp_limit_id"):
+                    try:
+                        filled = executor.reconcile_tp_limit(trade_id, executor.bar_counter, bar_data, btc_context)
+                    except Exception as exc:
+                        logger.warning("TP reconciliation failed for %s: %s", trade_id, exc)
+                        continue
+                    if filled:
+                        executor.record_close(filled["pnl_usd"], filled["exit_reason"], filled["bars_held"],
+                                              commission=filled["commission"])
+                        exits_this_bar.append(filled)
+                        continue
 
                 # 上 bar 有掛著的 pending_exit（前次下單 Binance 408 等失敗但倉位仍在）
                 # → 本 bar 直接以 MARKET 強制平倉，避免因價格已離開 TP 區間而漏接出場
@@ -957,6 +972,7 @@ def main():
                         running_mfe=pos.get("running_mfe", 0.0),
                         mh_reduced=pos.get("mh_reduced", False),
                         entry_regime=pos.get("entry_regime", "NA"),
+                        allow_tp=not pos.get("tp_limit_resting"),
                     )
                     # V14: 更新 running_mfe 和 mh_reduced 到持倉狀態
                     executor.positions[trade_id]["running_mfe"] = exit_result.get("running_mfe", 0.0)
@@ -972,6 +988,7 @@ def main():
                         extension_active=ext_active,
                         extension_start_bar=ext_start,
                         entry_regime=pos.get("entry_regime", "NA"),
+                        allow_tp=not pos.get("tp_limit_resting"),
                     )
 
                 # V14: 處理延長期啟動

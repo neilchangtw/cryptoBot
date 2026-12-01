@@ -389,7 +389,7 @@ def check_exit_long(entry_price: float,
                     extension_start_bar: int = 0,
                     running_mfe: float = 0.0,
                     mh_reduced: bool = False,
-                    entry_regime: str = "NA") -> dict:
+                    entry_regime: str = "NA", allow_tp: bool = True) -> dict:
     """
     L 策略出場條件（V14: MFE Trailing + Conditional MH + 條件式延長 + BE trail）。
 
@@ -420,7 +420,7 @@ def check_exit_long(entry_price: float,
 
     # 2. TP: high >= entry*(1+tp_pct)（regime-conditional，始終有效）
     tp_level = entry_price * (1 + tp_pct)
-    if bar_high >= tp_level:
+    if allow_tp and bar_high >= tp_level:
         return {"exit": True, "reason": "TP", "exit_price": tp_level,
                 "start_extension": False, **base}
 
@@ -475,7 +475,7 @@ def check_exit_short(entry_price: float,
                      bar_high: float, bar_low: float, bar_close: float,
                      extension_active: bool = False,
                      extension_start_bar: int = 0,
-                     entry_regime: str = "NA") -> dict:
+                     entry_regime: str = "NA", allow_tp: bool = True) -> dict:
     """
     S 策略出場條件（V13: 條件式 MaxHold 延長 + BE trail）。
 
@@ -498,7 +498,7 @@ def check_exit_short(entry_price: float,
 
     # 2. TP: low <= entry*(1-2.0%)
     tp_level = entry_price * (1 - S_TP_PCT)
-    if bar_low <= tp_level:
+    if allow_tp and bar_low <= tp_level:
         return {"exit": True, "reason": "TP", "exit_price": tp_level,
                 "start_extension": False}
 

@@ -610,7 +610,9 @@
       $('gkMarginLaunch').textContent=`2026/12/01 ${active?'啟用':'啟用計畫'}｜N1＋Q20W30（GK 分組配保證金＋低波動暫停）`;
       const strategyName=[p.enabled?'N1':'',q?'Q20W30':'',ct?'CT5':''].filter(Boolean).join('＋')||'原策略';
       const next=(side,x)=>`${side}｜GK ${x.gk==null?'-':Number(x.gk).toFixed(1)}｜${x.margin==null?esc(x.blocked||'等待 GK 資料'):`${Number(x.margin).toFixed(0)}U × ${p.leverage??'—'} 槓桿`}`;
-      const rank=q?(p.vol_rank==null?(p.bar_time?'歷史 K 線不足':'等待實戰回報'):'百分位 '+Number(p.vol_rank).toFixed(4)+(p.vol_rank<20?'，暫停新倉':'，通過波動條件')):'關閉';
+      const last=p.last_report;
+      const pending=last?.vol_rank!=null?`等待本根回報（上次 ${esc(last.bar_time)}｜${Number(last.vol_rank).toFixed(4)}）`:'等待實戰回報';
+      const rank=q?(p.vol_rank==null?(p.bar_time?'歷史 K 線不足':pending):'百分位 '+Number(p.vol_rank).toFixed(4)+(p.vol_rank<20?'，暫停新倉':'，通過波動條件')):'關閉';
       $('gkMarginUpdated').textContent=p.bar_time?`訊號 K 棒 ${p.bar_time} Asia/Taipei`:(p.runtime_confirmed?'實戰程式回報':'設定預覽');
       now.innerHTML=`<h3>${p.runtime_confirmed?'實戰載入':'等待實戰程式回報'}</h3><div class="edge-big"><b>${strategyName}</b><span>基礎保證金 ${Number(p.base).toFixed(0)}U</span></div><div class="edge-sub">低波動暫停｜${rank}<br>逆勢減碼｜${ct?'開啟':'關閉'}<br>${next('L',p.next.L)}<br>${next('S',p.next.S)}</div>`;
       const row=(side,name,i,label)=>{const t=p.tiers[side];return `<div class="edge-item"><span></span><b>${side} ${label}</b><strong>${(p.base*t.mults[i]).toFixed(0)}U</strong><small>× ${t.mults[i]}</small></div>`;},band=side=>{const c=p.tiers[side].cuts;return [`GK < ${c[0].toFixed(2)}`,`${c[0].toFixed(2)}～${c[1].toFixed(2)}`,`GK ≥ ${c[1].toFixed(2)}`];};
