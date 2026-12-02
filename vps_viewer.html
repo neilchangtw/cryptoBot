@@ -168,6 +168,8 @@
     .panel-fold > summary h2 { display:inline; margin:0; }
     .panel-fold[open] > summary { margin-bottom:12px; }
     #strategyResearch, #v96ShadowPanel { margin-top:14px; }
+    .v96-gates-grid { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:12px; margin-top:12px; }
+    @media (max-width:960px) { .v96-gates-grid { grid-template-columns:1fr; } }
     #strategyResearch section + section { margin-top:16px; padding-top:16px; border-top:1px solid var(--line-soft); }
     .analysis-grid { gap:14px; }
     .analysis-card { padding:13px; border-radius:12px; border-color:var(--line-soft); background:linear-gradient(145deg,var(--surface),var(--panel)); }
@@ -424,6 +426,10 @@
           <article class="edge-card" id="v96Now" aria-live="polite"><h3>現在狀態與信號</h3><div class="signal-empty">讀取中…</div></article>
           <article class="edge-card" id="v96Ledger"><h3>模擬績效與持倉</h3><div class="signal-empty">讀取中…</div></article>
           <article class="edge-card edge-months" id="v96Recent"><h3>最近平倉交易</h3><div class="signal-empty">讀取中…</div></article>
+        </div>
+        <div style="margin-top:14px">
+          <h3 style="margin:0 0 8px 0;font-size:14px;color:var(--muted)">進場條件檢查（還缺什麼條件所以沒進場）</h3>
+          <div class="v96-gates-grid" id="v96Gates"><div class="signal-empty">讀取中…</div></div>
         </div>
         <div id="v96Note" class="analysis-note"></div>
       </section>
@@ -682,7 +688,7 @@
       if(request===v96Request)preserveReadingPosition(()=>renderV96Shadow(payload));
     }
     function renderV96Shadow(p){
-      const now=$('v96Now'),ledger=$('v96Ledger'),recent=$('v96Recent');
+      const now=$('v96Now'),ledger=$('v96Ledger'),recent=$('v96Recent'),gatesEl=$('v96Gates');
       const envCap=numeric(p.env_capital),capTxt=envCap===null?'-':`$${envCap.toFixed(0)}`;
       $('v96Note').textContent=`純模擬前瞻觀察（完全不影響現行實盤）｜開關 V96_SHADOW_ENABLED=${p.enabled?'Y':'N'}｜環境變數本金 V96_SHADOW_CAPITAL=${capTxt}（可於 .env 隨時調整）｜通知 ${p.notify?'開':'關'}｜研究報告：${p.doc||'doc/research_results/v96/v96_report.md'}`;
       if(p.status!=='ok'){
@@ -690,6 +696,7 @@
         now.innerHTML=`<h3>現在狀態與信號</h3><div class="signal-empty">${esc(p.reason||'尚未有紀錄')}</div>`;
         ledger.innerHTML='<h3>模擬績效與持倉</h3><div class="signal-empty">等待第一根整點收盤寫入。</div>';
         recent.innerHTML='<h3>最近平倉交易</h3><div class="signal-empty">還沒有已平倉交易。</div>';
+        gatesEl.innerHTML='<div class="signal-empty">等待第一根整點收盤寫入進場條件。</div>';
         return;
       }
       $('v96Updated').textContent=`最新 K 線 ${p.last_bar||'-'}（ETH ${p.last_close!=null?`$${Number(p.last_close).toFixed(2)}`:'-'}）｜起跑 ${p.started_at||'-'}`;
@@ -704,6 +711,23 @@
       ledger.innerHTML=`<h3>模擬績效與持倉（${st.total_trades||0} 筆｜勝率 ${st.win_rate==null?'-':`${Number(st.win_rate).toFixed(1)}%`}）</h3>${legRow('短線策略（L+S）',st.base_net,st.base_trades||0)}${legRow('波段多單（金字塔）',st.trend_net,st.trend_trades||0)}<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line-soft)">${posHtml}</div>`;
       const items=p.recent_trades||[];
       recent.innerHTML=`<h3>最近平倉交易（最新 10 筆）</h3>${items.length?items.map(t=>`<div class="edge-item"><span></span><b>${esc(t.leg)}${esc(t.side)}${t.layer&&t.layer!=='-'?` ${esc(t.layer)}`:''}</b><strong class="${(Number(t.net)||0)>=0?'text-green':'text-red'}">${money(t.net)}</strong><small>${esc(t.exit)}｜${t.entry_price!=null?`$${Number(t.entry_price).toFixed(0)}→$${Number(t.exit_price).toFixed(0)}`:''}｜${esc(t.exit_reason)}</small></div>`).join(''):'<div class="signal-empty">還沒有已平倉交易。</div>'}`;
+      const ec=p.entry_conditions;
+      if(!ec){
+        gatesEl.innerHTML='<div class="signal-empty">尚未寫入逐條進場條件（重啟 cryptobot 並待下根整點收盤後即會顯示）。</div>';
+      }else{
+        const specs=[
+          {key:'short_L',title:'短線 Long 做多'},
+          {key:'short_S',title:'短線 Short 做空'},
+          {key:'trend_L',title:'波段多單（日線動能）'},
+        ];
+        gatesEl.innerHTML=specs.map(sp=>{
+          const info=ec[sp.key]||{},canOpen=Boolean(info.can_open),gates=Array.isArray(info.gates)?info.gates:[],blocked=(info.blocked_by||[]).filter(Boolean);
+          const isHolding=String(info.mode||'').startsWith('holding');
+          const badge=isHolding?'📈 持倉追蹤中':(canOpen?'✅ 條件已滿足':'❌ 暫不進場');
+          const foot=blocked.length?`<div class="signal-blocked">還缺條件：${esc(blocked.join('、'))}</div>`:`<div class="signal-blocked status-ok">${isHolding?'目前持倉中，持續監控加碼與止損':'所有進場條件已通過'}</div>`;
+          return `<article class="signal-card ${canOpen?'can-open':'blocked'}"><div class="signal-header"><h3>${sp.title}</h3><strong class="signal-verdict ${canOpen?'profit':'loss'}">${badge}</strong></div><div class="gate-list">${gates.map(g=>`<div class="gate-row ${g.ok?'ok':'fail'}"><span class="gate-mark">${g.ok?'✓':'✕'}</span><b class="gate-label">${esc(g.label)}</b><span class="gate-detail">${esc(g.detail)}</span></div>`).join('')}</div>${foot}</article>`;
+        }).join('');
+      }
     }
     function drawRolling(id,points,meta){
       const values=(points||[]).flatMap(p=>[numeric(p.rolling_mfe),numeric(p.rolling_mae)]).filter(v=>v!==null);

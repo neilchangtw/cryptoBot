@@ -115,6 +115,41 @@ def trend_basis(equity: float, cap: float) -> float:
     return cap * math.sqrt(equity / cap)
 
 
+def compute_trend_detail(daily_closes: list[float]) -> dict | None:
+    """純因果計算日線 4 窗口動能細節（供進場條件面板逐條顯示，不影響倉位狀態）。"""
+    need_len = max(max(TREND_LS) + 1, TREND_VOL_WIN + 1)
+    if len(daily_closes) < need_len:
+        return None
+    c_now = float(daily_closes[-1])
+    rets = {}
+    pos_cnt = 0
+    for L in TREND_LS:
+        prev = float(daily_closes[-1 - L])
+        r = (c_now / prev - 1.0) if prev > 0 else 0.0
+        rets[f"r{L}"] = round(r * 100.0, 2)
+        if r > 0.0:
+            pos_cnt += 1
+    s = pos_cnt / len(TREND_LS)
+    arr = np.asarray(daily_closes[-(TREND_VOL_WIN + 1):], dtype=float)
+    lr = np.log(arr[1:] / arr[:-1])
+    rv20 = float(np.std(lr, ddof=1) * math.sqrt(365.0))
+    if not math.isfinite(rv20) or rv20 <= 0:
+        rv20 = None
+        w_vol = None
+    else:
+        w_vol = round(min(TREND_VOL_HI, max(TREND_VOL_LO, TREND_TARGET_VOL / rv20)), 3)
+        rv20 = round(rv20, 4)
+    return {
+        "daily_close": round(c_now, 2),
+        "pos_cnt": pos_cnt,
+        "total_win": len(TREND_LS),
+        "s": round(s, 4),
+        "rv20": rv20,
+        "w_vol": w_vol,
+        **rets,
+    }
+
+
 def compute_trend_step(daily_closes: list[float], prev_in_pos: bool) -> tuple[bool, float | None, float | None, float | None]:
     """逐日單步因果決策，回傳 (new_in_pos, w_vol_or_zero_or_none, s_val, rv20)。"""
     need_len = max(max(TREND_LS) + 1, TREND_VOL_WIN + 1)
@@ -249,7 +284,14 @@ def _atomic_write_json(path: str, data: dict):
     tmp = f"{path}.tmp.{os.getpid()}"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, path)
+    for attempt in range(4):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if attempt == 3:
+                raise
+            time.sleep(0.02)
 
 
 def _append_csv(path: str, header: list[str], row: dict):
@@ -299,6 +341,8 @@ class V96ShadowEngine:
             "pending_daily_wv": None,    # UTC 00:00 算出、待 UTC 01:00 執行的 w_vol
             "last_trend_s": None,
             "last_trend_rv20": None,
+            "last_trend_detail": None,
+            "entry_conditions": None,
             "last_q20_rank": None,
             "last_q20_paused": None,
             "last_close": None,
@@ -571,6 +615,7 @@ class V96ShadowEngine:
                 st["last_daily_signal_date"] = day_key
                 st["last_trend_s"] = round(s_val, 4) if s_val is not None else None
                 st["last_trend_rv20"] = round(rv20, 4) if rv20 is not None else None
+                st["last_trend_detail"] = compute_trend_detail(closes_1d)
                 st["pending_daily_wv"] = wv
         elif bar_close_utc.hour == 1:
             # 容錯：若於 UTC 00:00～01:00 間重啟錯過 UTC 00:00 計算，自動補抓截至 UTC 00:00 已收盤日線
@@ -582,6 +627,7 @@ class V96ShadowEngine:
                 st["last_daily_signal_date"] = day_key
                 st["last_trend_s"] = round(s_val, 4) if s_val is not None else None
                 st["last_trend_rv20"] = round(rv20, 4) if rv20 is not None else None
+                st["last_trend_detail"] = compute_trend_detail(closes_1d)
                 st["pending_daily_wv"] = wv_calc
             if st.get("pending_daily_wv") is not None:
                 wv = float(st["pending_daily_wv"])
@@ -714,6 +760,24 @@ class V96ShadowEngine:
                     else:
                         st["stats"]["skips"] += 1
 
+        # 5b. 若首次啟動尚未經過 UTC 00:00，補抓一次已收盤日線細節（純供顯示還缺什麼條件，不觸發開倉）
+        if st.get("last_trend_detail") is None:
+            try:
+                last_utc0 = bar_close_utc.replace(hour=0, minute=0, second=0, microsecond=0)
+                closes_preview = daily_closes if daily_closes is not None else fetch_closed_daily_closes(last_utc0)
+                detail = compute_trend_detail(closes_preview)
+                if detail is not None:
+                    st["last_trend_detail"] = detail
+                    if st.get("last_trend_s") is None:
+                        st["last_trend_s"] = detail["s"]
+                    if st.get("last_trend_rv20") is None:
+                        st["last_trend_rv20"] = detail["rv20"]
+            except Exception as exc:
+                logger.info("[V96 SHADOW] 預覽日線動能略過：%s", exc)
+
+        # 5c. 產出逐條進場條件檢查（短線 L / 短線 S / 波段多單，供 Viewer 與 /v96 顯示還缺什麼條件）
+        st["entry_conditions"] = self._build_entry_conditions(df_ind, idx, q20_vol_rank, c_px)
+
         # 6. 更新權益、MDD 與每小時快照
         eq_end = self.equity(c_px)
         unr = eq_end - float(st["wallet"])
@@ -744,6 +808,191 @@ class V96ShadowEngine:
             "trend_stop_px": round(float(tp_now["stop_px"]), 2) if tp_now and tp_now.get("stop_px") else "",
         })
         return events
+
+    def _build_entry_conditions(
+        self,
+        df_ind: pd.DataFrame,
+        idx: int,
+        q20_vol_rank: float | None,
+        c_px: float,
+    ) -> dict:
+        """構建短線 L / 短線 S / 波段多單之逐條進場條件清單（明確標示還缺哪些條件）。"""
+        st = self.state
+        row = df_ind.iloc[idx]
+        bc = int(st["bar_counter"])
+        q20_ok = (q20_vol_rank is not None) and (not entry_overlays.is_paused(q20_vol_rank))
+        q20_detail = (
+            f"排名 {q20_vol_rank:.1f}（需 ≥ 20）" if q20_vol_rank is not None else "歷史 K 線不足（暫擋）"
+        )
+
+        # 15 根突破距離（下一根 close 基準或當根比對）
+        brk_max = row.get("breakout_15bar_max")
+        brk_min = row.get("breakout_15bar_min")
+        slope = row.get("sma_slope")
+        slope_ok_val = slope is not None and not (isinstance(slope, float) and math.isnan(slope))
+        slope_pct = float(slope) * 100.0 if slope_ok_val else None
+
+        sides_out = {}
+        for side in ("L", "S"):
+            gates = []
+            # 1. Q20W30 低波動
+            gates.append({"label": "Q20W30 低波動", "ok": q20_ok, "detail": q20_detail})
+
+            # 2. GK 壓縮
+            gk_col = "gk_pctile" if side == "L" else "gk_pctile_s"
+            gk_th = strategy.L_GK_THRESH if side == "L" else strategy.S_GK_THRESH
+            gk_v = row.get(gk_col)
+            gk_valid = gk_v is not None and not (isinstance(gk_v, float) and math.isnan(gk_v))
+            gk_ok = bool(gk_valid and float(gk_v) < gk_th)
+            gates.append({
+                "label": f"GK 壓縮（<{gk_th}）",
+                "ok": gk_ok,
+                "detail": f"目前 {float(gk_v):.1f}" if gk_valid else "暖機中",
+            })
+
+            # 3. 15 根突破
+            if side == "L":
+                brk_ok = bool(row.get("breakout_long", False))
+                if brk_max is not None and not (isinstance(brk_max, float) and math.isnan(brk_max)):
+                    b_lv = float(brk_max)
+                    dist = (b_lv - c_px) / c_px * 100.0 if c_px > 0 else 0.0
+                    brk_det = f"收盤 ${c_px:.2f} vs 高點 ${b_lv:.2f}（{'已突破' if brk_ok else f'差 {dist:+.2f}%'}）"
+                else:
+                    brk_det = "暖機中"
+                gates.append({"label": "15 根向上突破", "ok": brk_ok, "detail": brk_det})
+            else:
+                brk_ok = bool(row.get("breakout_short", False))
+                if brk_min is not None and not (isinstance(brk_min, float) and math.isnan(brk_min)):
+                    b_lv = float(brk_min)
+                    dist = (b_lv - c_px) / c_px * 100.0 if c_px > 0 else 0.0
+                    brk_det = f"收盤 ${c_px:.2f} vs 低點 ${b_lv:.2f}（{'已跌破' if brk_ok else f'差 {dist:+.2f}%'}）"
+                else:
+                    brk_det = "暖機中"
+                gates.append({"label": "15 根向下跌破", "ok": brk_ok, "detail": brk_det})
+
+            # 4. SMA200 趨勢斜率過濾
+            if side == "L":
+                rg_ok = not bool(row.get("regime_block_l", False))
+                rg_det = f"斜率 {slope_pct:+.2f}%（需 ≤ +4.5%）" if slope_pct is not None else "暖機中"
+            else:
+                rg_ok = not bool(row.get("regime_block_s", False))
+                rg_det = f"斜率 {slope_pct:+.2f}%（需 |斜率| ≥ 1.0%）" if slope_pct is not None else "暖機中"
+            gates.append({"label": "趨勢斜率過濾", "ok": rg_ok, "detail": rg_det})
+
+            # 5. 時段與星期
+            sess_ok = bool(row.get("session_ok_l" if side == "L" else "session_ok_s", False))
+            h8 = int(row.get("hour_utc8", -1))
+            w8 = int(row.get("weekday_utc8", -1))
+            wk_names = ["一", "二", "三", "四", "五", "六", "日"]
+            wk_str = wk_names[w8] if 0 <= w8 <= 6 else "?"
+            gates.append({
+                "label": "交易時段與星期",
+                "ok": sess_ok,
+                "detail": f"週{wk_str} {h8:02d}:00（{'可開單' if sess_ok else '封鎖時段/日'}）",
+            })
+
+            # 6. 持倉與冷卻
+            has_pos = side in st["base_positions"]
+            cd_need = strategy.L_EXIT_CD if side == "L" else strategy.S_EXIT_CD
+            last_ex = int(st["base_last_exits"].get(side, -9999))
+            cd_rem = max(0, cd_need - (bc - last_ex)) if last_ex > -9999 else 0
+            pos_cd_ok = (not has_pos) and (cd_rem == 0)
+            if has_pos:
+                pos_cd_det = "已有同向持倉（上限 1 筆）"
+            elif cd_rem > 0:
+                pos_cd_det = f"出場冷卻剩 {cd_rem}/{cd_need} 小時"
+            else:
+                pos_cd_det = "空手且無冷卻"
+            gates.append({"label": "持倉與冷卻", "ok": pos_cd_ok, "detail": pos_cd_det})
+
+            blocked = [g["label"] for g in gates if not g["ok"]]
+            sides_out[side] = {
+                "can_open": len(blocked) == 0,
+                "gates": gates,
+                "blocked_by": blocked,
+            }
+
+        # 波段多單（日線 TSMOM＋金字塔）進場／加碼條件
+        td = st.get("last_trend_detail")
+        tp = st.get("trend_position")
+        t_gates = []
+        if td:
+            for L in TREND_LS:
+                rv = td.get(f"r{L}")
+                ok_r = rv is not None and float(rv) > 0.0
+                t_gates.append({
+                    "label": f"日線 {L} 日動能",
+                    "ok": ok_r,
+                    "detail": f"{float(rv):+.2f}%（需 > 0%）" if rv is not None else "暖機中",
+                })
+            pos_cnt = int(td.get("pos_cnt", 0))
+            s_val = float(td.get("s", 0.0))
+            if tp is None:
+                s_ok = s_val >= TREND_ENTER_S
+                t_gates.append({
+                    "label": "綜合動能門檻（≥ 3/4）",
+                    "ok": s_ok,
+                    "detail": f"目前 {pos_cnt}/4（s={s_val:.2f}，每日 08:00 判定、09:00 進場）",
+                })
+                lock_ok = not bool(st.get("trend_stopped_lock"))
+                t_gates.append({
+                    "label": "止損鎖定狀態",
+                    "ok": lock_ok,
+                    "detail": "未鎖定（可開新倉）" if lock_ok else "本段已止損，待日線動能 < 2/4 重置",
+                })
+                t_blocked = []
+                if not s_ok:
+                    t_blocked.append(f"日線動能 {pos_cnt}/4（還缺 {max(0, 3 - pos_cnt)} 個窗口翻正）")
+                if not lock_ok:
+                    t_blocked.append("本段已止損鎖定")
+                t_mode = "entry"
+                t_can = (len(t_blocked) == 0)
+            else:
+                ep = float(tp["ep"])
+                layer = int(tp["layer"])
+                hold_ok = s_val >= TREND_EXIT_S
+                t_gates.append({
+                    "label": "續抱動能門檻（≥ 2/4）",
+                    "ok": hold_ok,
+                    "detail": f"目前 {pos_cnt}/4（跌破 2/4 則次日 09:00 平倉）",
+                })
+                if layer == 0:
+                    tgt = ep * (1.0 + TREND_T1)
+                    dist = (tgt - c_px) / c_px * 100.0 if c_px > 0 else 0.0
+                    t_gates.append({
+                        "label": "加碼至 2x（L1，+8%）",
+                        "ok": False,
+                        "detail": f"需收盤 ≥ ${tgt:.2f}（目前差 {dist:+.2f}%）",
+                    })
+                elif layer == 1:
+                    tgt = ep * (1.0 + TREND_T2)
+                    dist = (tgt - c_px) / c_px * 100.0 if c_px > 0 else 0.0
+                    t_gates.append({
+                        "label": "加碼至 3x（L2，+18%）",
+                        "ok": False,
+                        "detail": f"需收盤 ≥ ${tgt:.2f}（目前差 {dist:+.2f}%）",
+                    })
+                else:
+                    t_gates.append({"label": "金字塔層級", "ok": True, "detail": "已達滿倉 L2（3x），12% 高點追蹤保護中"})
+                t_blocked = [] if hold_ok else ["日線動能已跌破 2/4（待 09:00 出場）"]
+                t_mode = f"holding_L{layer}"
+                t_can = True
+        else:
+            t_gates.append({"label": "日線動能資料", "ok": False, "detail": "等待日線資料載入"})
+            t_blocked = ["日線動能資料尚未載入"]
+            t_mode = "waiting"
+            t_can = False
+
+        return {
+            "short_L": sides_out["L"],
+            "short_S": sides_out["S"],
+            "trend_L": {
+                "mode": t_mode,
+                "can_open": t_can,
+                "gates": t_gates,
+                "blocked_by": t_blocked,
+            },
+        }
 
 
 def run_hourly_hook(
@@ -854,6 +1103,18 @@ def format_status_report(paper: bool, html: bool = False, recent_trades: int = 5
         b("📡 市場與信號狀態"),
         f"  Q20W30 波動排名：{st.get('last_q20_rank') if st.get('last_q20_rank') is not None else 'N/A'}（{'🔴 暫停短線' if st.get('last_q20_paused') else '🟢 允許短線'}）",
         f"  日線 TSMOM：s={s_text}｜20d波動={rv20_text}｜狀態={'📈 多頭' if st['trend_in_pos'] else '🏖 空手'}",
+    ]
+    ec = st.get("entry_conditions")
+    if isinstance(ec, dict):
+        lines.append("")
+        lines.append(b("🎯 進場條件（還缺什麼）"))
+        for key, title in (("short_L", "短線做多 L"), ("short_S", "短線做空 S"), ("trend_L", "波段多單")):
+            blk = (ec.get(key) or {}).get("blocked_by") or []
+            if not blk:
+                lines.append(f"  • {title}：✅ 條件已滿足")
+            else:
+                lines.append(f"  • {title}：❌ 缺 {'、'.join(blk)}")
+    lines += [
         "",
         b("🎰 當前模擬持倉"),
     ]

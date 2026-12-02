@@ -1959,6 +1959,8 @@ class DataStore:
                 },
                 "positions": positions,
                 "recent_trades": recent,
+                "entry_conditions": st.get("entry_conditions"),
+                "trend_detail": st.get("last_trend_detail"),
             }
         except Exception as exc:
             return {**base, "status": "error", "reason": str(exc)}
