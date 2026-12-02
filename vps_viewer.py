@@ -1796,6 +1796,173 @@ class DataStore:
         except Exception as exc:  # 影子卡片不可拖垮儀表板
             return {**base, "reason": str(exc)}
 
+    def _read_env_vars(self, names: set[str]) -> dict[str, str]:
+        """純標準庫唯讀解析 .env（先讀程式目錄，再讀實例目錄覆寫，最後讀進程環境變數）。"""
+        vals: dict[str, str] = {}
+        for env_path in (ROOT / ".env", INSTANCE_DIR / ".env"):
+            if not env_path.is_file():
+                continue
+            try:
+                for raw in env_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+                    line = raw.strip()
+                    if not line or line.startswith("#") or "=" not in line:
+                        continue
+                    k, v = line.split("=", 1)
+                    k = k.strip()
+                    if k in names:
+                        vals[k] = v.strip().strip('"').strip("'")
+            except OSError:
+                continue
+        for k in names:
+            if k in os.environ and os.environ[k].strip():
+                vals[k] = os.environ[k].strip()
+        return vals
+
+    def v96_shadow(self):
+        """V96 雙腿金字塔 SHADOW 唯讀狀態與交易紀錄（不載入 pandas，不影響實盤）。"""
+        env = self._read_env_vars({"V96_SHADOW_ENABLED", "V96_SHADOW_CAPITAL", "V96_SHADOW_NOTIFY"})
+        enabled = env.get("V96_SHADOW_ENABLED", "Y").upper() in {"Y", "YES", "TRUE", "1", "ON"}
+        env_capital = _number(env.get("V96_SHADOW_CAPITAL"), 1500.0)
+        if env_capital is None or env_capital <= 0:
+            env_capital = 1500.0
+        state_path = LIVE_DIR / "v96_shadow_state.json"
+        trades_path = LIVE_DIR / "v96_shadow_trades.csv"
+        base = {
+            "status": "waiting",
+            "readonly": True,
+            "enabled": enabled,
+            "env_capital": round(env_capital, 2),
+            "notify": env.get("V96_SHADOW_NOTIFY", "N").upper() in {"Y", "YES", "TRUE", "1", "ON"},
+            "doc": "doc/research_results/v96/v96_report.md",
+        }
+        try:
+            st, _st_err = _read_json(state_path)
+            if not isinstance(st, dict):
+                return {**base, "reason": "尚未產生第一筆小時紀錄（請待下個整點 +10 秒後重整）"}
+
+            mark = _number(st.get("last_close"), 0.0) or 0.0
+            wallet = _number(st.get("wallet"), env_capital) or 0.0
+            init_cap = _number(st.get("initial_capital"), env_capital) or env_capital
+            cap_base = _number(st.get("capital_base"), env_capital) or env_capital
+            net_flow = _number(st.get("net_capital_flow"), 0.0) or 0.0
+
+            positions = []
+            upnl = 0.0
+            for side in ("L", "S"):
+                p = (st.get("base_positions") or {}).get(side)
+                if not p:
+                    continue
+                q = _number(p.get("q"), 0.0) or 0.0
+                ep = _number(p.get("ep"), 0.0) or 0.0
+                avg = _number(p.get("avg"), ep) or ep
+                sg = 1.0 if side == "L" else -1.0
+                pnl_u = sg * q * (mark - avg) if mark > 0 else 0.0
+                upnl += pnl_u
+                sn_pct = 0.035 if side == "L" else 0.040
+                sn_px = ep * (1.0 - sn_pct) if side == "L" else ep * (1.0 + sn_pct)
+                positions.append({
+                    "leg": "base",
+                    "label": f"短線 {side}",
+                    "side": side,
+                    "layer": "-",
+                    "qty": round(q, 4),
+                    "entry_price": round(ep, 2),
+                    "avg_price": round(avg, 2),
+                    "notional": round(q * mark if mark > 0 else (_number(p.get("ntl"), 0.0) or 0.0), 1),
+                    "margin": round(_number(p.get("mg"), 0.0) or 0.0, 1),
+                    "stop_px": round(sn_px, 2),
+                    "stop_mode": "安全網",
+                    "next_add": None,
+                    "unrealized": round(pnl_u, 2),
+                })
+
+            tp = st.get("trend_position")
+            if isinstance(tp, dict):
+                q = _number(tp.get("q"), 0.0) or 0.0
+                ep = _number(tp.get("ep"), 0.0) or 0.0
+                avg = _number(tp.get("avg"), ep) or ep
+                layer = _int(tp.get("layer"), 0) or 0
+                pnl_u = q * (mark - avg) if mark > 0 else 0.0
+                upnl += pnl_u
+                next_add = (
+                    f"L1 @ ${ep * 1.08:.2f}" if layer == 0
+                    else (f"L2 @ ${ep * 1.18:.2f}" if layer == 1 else "已滿 3x")
+                )
+                positions.append({
+                    "leg": "trend",
+                    "label": f"波段 L (L{layer})",
+                    "side": "L",
+                    "layer": f"L{layer}",
+                    "qty": round(q, 4),
+                    "entry_price": round(ep, 2),
+                    "avg_price": round(avg, 2),
+                    "notional": round(q * mark if mark > 0 else (_number(tp.get("ntl"), 0.0) or 0.0), 1),
+                    "margin": round(_number(tp.get("mg"), 0.0) or 0.0, 1),
+                    "stop_px": round(_number(tp.get("stop_px"), 0.0) or 0.0, 2),
+                    "stop_mode": "12%追蹤" if tp.get("stop_is_trail") else "地板/安全網",
+                    "next_add": next_add,
+                    "unrealized": round(pnl_u, 2),
+                })
+
+            equity = wallet + upnl
+            net_total = equity - init_cap - net_flow
+            ret_pct = net_total / max(cap_base, 1.0) * 100.0
+            stats = st.get("stats") or {}
+            total_t = _int(stats.get("total_trades"), 0) or 0
+            wins = _int(stats.get("wins"), 0) or 0
+            losses = _int(stats.get("losses"), 0) or 0
+
+            recent = []
+            if trades_path.is_file():
+                raw_rows, _csv_err = _read_csv(trades_path)
+                for r in reversed(raw_rows[-10:]):
+                    recent.append({
+                        "id": r.get("trade_id", ""),
+                        "leg": "波段" if r.get("leg") == "trend" else "短線",
+                        "side": r.get("side", ""),
+                        "layer": r.get("layer", "-"),
+                        "entry": str(r.get("entry_time_utc8", ""))[5:16],
+                        "exit": str(r.get("exit_time_utc8", ""))[5:16],
+                        "entry_price": _number(r.get("entry_price"), None),
+                        "exit_price": _number(r.get("exit_price"), None),
+                        "exit_reason": r.get("exit_reason", "-"),
+                        "net": round(_number(r.get("net_usd"), 0.0) or 0.0, 2),
+                    })
+
+            return {
+                **base,
+                "status": "ok",
+                "started_at": str(st.get("started_at_utc8") or "")[:16],
+                "last_bar": str(st.get("last_bar_time") or "")[:16],
+                "last_close": round(mark, 2) if mark > 0 else None,
+                "capital_base": round(cap_base, 2),
+                "wallet": round(wallet, 2),
+                "equity": round(equity, 2),
+                "unrealized": round(upnl, 2),
+                "net_total": round(net_total, 2),
+                "ret_pct": round(ret_pct, 2),
+                "max_mdd_pct": round(_number(st.get("max_mdd_pct"), 0.0) or 0.0, 2),
+                "q20_rank": _number(st.get("last_q20_rank"), None),
+                "q20_paused": st.get("last_q20_paused"),
+                "trend_s": _number(st.get("last_trend_s"), None),
+                "trend_rv20": _number(st.get("last_trend_rv20"), None),
+                "trend_in_pos": bool(st.get("trend_in_pos")),
+                "stats": {
+                    "total_trades": total_t,
+                    "wins": wins,
+                    "losses": losses,
+                    "win_rate": round(wins / total_t * 100.0, 1) if total_t > 0 else None,
+                    "base_trades": _int(stats.get("base_trades"), 0) or 0,
+                    "base_net": round(_number(stats.get("base_net"), 0.0) or 0.0, 2),
+                    "trend_trades": _int(stats.get("trend_trades"), 0) or 0,
+                    "trend_net": round(_number(stats.get("trend_net"), 0.0) or 0.0, 2),
+                },
+                "positions": positions,
+                "recent_trades": recent,
+            }
+        except Exception as exc:
+            return {**base, "status": "error", "reason": str(exc)}
+
     def trade_detail(self, source="live", trade_id=""):
         """回傳單筆交易與持倉生命週期，僅讀取 CSV。"""
         trade_id = str(trade_id or "")
@@ -1967,6 +2134,9 @@ def make_handler(store: DataStore):
                     return
                 if parsed.path == "/api/stack":
                     self._json(store.stack_shadow())
+                    return
+                if parsed.path == "/api/v96shadow":
+                    self._json(store.v96_shadow())
                     return
                 if parsed.path == "/api/trade":
                     query = parse_qs(parsed.query)
