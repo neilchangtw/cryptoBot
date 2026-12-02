@@ -157,7 +157,7 @@ Live 模式讀寫 `data_live/`；Paper 模式讀寫 `data/`。若啟用多實例
 
 V96 SHADOW 是獨立的前瞻觀察旁路模組（`v96_shadow.py`），**純屬紙上模擬，不下單、不碰實盤倉位與資金、不寫入 `alerts.log`**。
 
-- **環境變數**：`V96_SHADOW_ENABLED=Y`（開關）、`V96_SHADOW_CAPITAL=1500`（模擬本金基準，可隨時修改）、`V96_SHADOW_NOTIFY=N`（是否主動推 Telegram 通知，預設關閉以避免與實盤通知混淆）。
+- **環境變數**：`V96_SHADOW_ENABLED=Y`（開關）、`V96_SHADOW_CAPITAL=1500`（模擬本金基準，可隨時修改）、`V96_SHADOW_RISK_PCT=5`（短線單筆風險百分比，程式預設 `3`；設 `5` 為方案 #7，波段試單係數 `g1` 自動同比例放大為 `0.4667`）、`V96_SHADOW_NOTIFY=N`（是否主動推 Telegram 通知，預設關閉以避免與實盤通知混淆）。
 - **隔離機制（`b41ecb4`）**：
   - 主循環在原實盤流程完成後，以獨立 `try/except` 旁路呼叫 `v96_shadow.on_bar()`；任何例外只記錄 `INFO`，絕不中斷主循環或污染實盤 `alerts.log`。
   - 使用專屬 `_SHADOW_LOCK` 與唯讀狀態報告函式，不與 `executor._lock` 競爭。

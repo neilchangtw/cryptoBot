@@ -20,7 +20,7 @@ ETH 1h Garman-Klass Compression-Breakout 自動交易機器人（Binance Futures
 
 - **F0（2026-10-31 起）**：V44 三合一 shadow（滾動 N1＋CT5＋Q20W30），於 Viewer 顯示，評估至滿 30 筆或 2027-04-30。
 - **F1（2026-12-02 起）**：**V96 短線＋波段多單（SHADOW）**，由獨立模組 `v96_shadow.py` 在主循環每小時收盤後以 `try/except` 旁路執行（已於 `b41ecb4` 完成安全隔離：不寫 `alerts.log`、獨立 `_SHADOW_LOCK`、不碰 `data_feed` 快取與 `executor` 狀態）。
-  - VPS `.env`：`V96_SHADOW_ENABLED=Y`、`V96_SHADOW_CAPITAL=1500`、`V96_SHADOW_NOTIFY=N`
+  - VPS `.env`：`V96_SHADOW_ENABLED=Y`、`V96_SHADOW_CAPITAL=1500`、`V96_SHADOW_RISK_PCT=5`（方案 #7：短線 5% 固定風險＋波段試單 `g1=0.4667` 同放大；程式預設 `3`）、`V96_SHADOW_NOTIFY=N`
   - 獨立輸出：`data_live/v96_shadow_state.json`、`v96_shadow_trades.csv`、`v96_shadow_bars.csv`
   - 查看入口：Telegram `/v96`、終端機 `python check_v96_shadow.py`、Viewer 最下方收疊區「V96 短線＋波段多單（SHADOW）」（`/api/v96shadow`，含三欄逐條進場條件檢查）。
 
@@ -662,6 +662,7 @@ CT5_ENABLED=N               # Y=逆勢單減半保證金（VPS 實盤目前為 N
 LEVERAGE=20                 # 槓桿倍數（預設 20）
 V96_SHADOW_ENABLED=N        # Y=開啟 V96 短線＋波段多單純模擬前瞻（VPS 已開 Y，對實盤零影響）
 V96_SHADOW_CAPITAL=1500     # V96 SHADOW 模擬本金基準（預設 1500，可隨時調整）
+V96_SHADOW_RISK_PCT=3       # V96 SHADOW 短線風險 %（預設 3；VPS 設 5 為方案 #7：短線 5%＋波段 g1=0.4667 同放大）
 V96_SHADOW_NOTIFY=N         # Y=模擬進出主動推 Telegram（建議 N，避免與實盤通知混淆）
 ```
 

@@ -10,7 +10,8 @@
 
 環境變數（.env 可隨時調整，重啟生效）：
   - V96_SHADOW_ENABLED=Y       是否啟用（預設 Y；設 N 完全停用）
-  - V96_SHADOW_CAPITAL=1500    模擬本金 USD（預設 1500，可自行調成 2000、1000、500 等）
+  - V96_SHADOW_CAPITAL=1500    模擬本金 USD（預設 1500，可自行調成 2000、3000 等）
+  - V96_SHADOW_RISK_PCT=3      短線單筆風險百分比（預設 3；設 5 為方案 #7：短線 5%＋波段試單 g1 同放大為 0.4667）
   - V96_SHADOW_NOTIFY=N        開平／加碼時是否額外私聊推播 Telegram（預設 N，改 Y 開啟）
 """
 from __future__ import annotations
@@ -101,6 +102,34 @@ def configured_capital() -> float:
     except ValueError:
         logger.info("[V96 SHADOW] V96_SHADOW_CAPITAL=%r 無效，退回預設 1500", raw)
         return 1500.0
+
+
+def configured_risk_pct() -> float:
+    """讀取 V96_SHADOW_RISK_PCT（有效範圍 (0, 10]，預設 3.0；設 5 即方案 #7）。"""
+    raw = os.getenv("V96_SHADOW_RISK_PCT", "3").strip()
+    try:
+        val = float(raw)
+        if not math.isfinite(val) or val <= 0 or val > 10.0:
+            raise ValueError("out-of-range")
+        return round(val, 2)
+    except ValueError:
+        logger.info("[V96 SHADOW] V96_SHADOW_RISK_PCT=%r 無效，退回預設 3.0", raw)
+        return 3.0
+
+
+def effective_sizing(risk_pct: float | None = None) -> tuple[float, float, float]:
+    """回傳 (risk_pct, base_risk_f, trend_g1)；波段試單係數隨短線風險同比例放大。"""
+    if risk_pct is None:
+        rp = configured_risk_pct()
+    else:
+        try:
+            raw_rp = float(risk_pct)
+            rp = round(raw_rp, 2) if (math.isfinite(raw_rp) and 0 < raw_rp <= 10.0) else 3.0
+        except (TypeError, ValueError):
+            rp = 3.0
+    risk_f = rp / 100.0
+    trend_g1 = round(TREND_G1 * (rp / 3.0), 4)
+    return rp, risk_f, trend_g1
 
 
 def floor_qty(q: float) -> float:
@@ -305,15 +334,24 @@ def _append_csv(path: str, header: list[str], row: dict):
 
 
 class V96ShadowEngine:
-    """完全獨立的 V96 短線＋波段多單前瞻模擬引擎（支援動態調整 V96_SHADOW_CAPITAL 環境變數）。"""
+    """完全獨立的 V96 短線＋波段多單前瞻模擬引擎（支援動態調整 V96_SHADOW_CAPITAL / V96_SHADOW_RISK_PCT）。"""
 
-    def __init__(self, state_path: str, trades_csv: str, bars_csv: str, capital: float | None = None):
+    def __init__(
+        self,
+        state_path: str,
+        trades_csv: str,
+        bars_csv: str,
+        capital: float | None = None,
+        risk_pct: float | None = None,
+    ):
         self.state_path = state_path
         self.trades_csv = trades_csv
         self.bars_csv = bars_csv
         self.target_capital = float(capital) if capital is not None else configured_capital()
+        self.risk_pct, self.risk_f, self.trend_g1 = effective_sizing(risk_pct)
         self.state = self._load_or_init()
         self._sync_capital_from_env()
+        self._sync_risk_from_env()
 
     def _default_state(self, cap: float) -> dict:
         now_str = datetime.now(UTC8).strftime("%Y-%m-%d %H:%M:%S")
@@ -322,6 +360,8 @@ class V96ShadowEngine:
             "started_at_utc8": now_str,
             "capital_base": cap,
             "initial_capital": cap,
+            "risk_pct": self.risk_pct,
+            "trend_g1": self.trend_g1,
             "net_capital_flow": 0.0,
             "capital_adjustments": [],
             "wallet": cap,
@@ -401,12 +441,29 @@ class V96ShadowEngine:
             logger.info("V96 Shadow 偵測到本金調整 %.2f → %.2f USD（差額 %+.2f 已計入錢包）", old_cap, new_cap, delta)
         self.save()
 
+    def _sync_risk_from_env(self):
+        """同步記錄目前生效的風險百分比與波段試單係數（僅影響後續新倉，不改動既有持倉）。"""
+        st = self.state
+        old_rp = st.get("risk_pct")
+        old_g1 = st.get("trend_g1")
+        if old_rp == self.risk_pct and old_g1 == self.trend_g1:
+            return
+        st["risk_pct"] = self.risk_pct
+        st["trend_g1"] = self.trend_g1
+        logger.info(
+            "V96 Shadow 風險倍率同步：短線 %.2g%% 固定風險｜波段試單 g1=%.4f（對實盤零影響）",
+            self.risk_pct,
+            self.trend_g1,
+        )
+        self.save()
+
     def save(self):
         _atomic_write_json(self.state_path, self.state)
 
-    def reset(self, capital: float | None = None):
+    def reset(self, capital: float | None = None, risk_pct: float | None = None):
         cap = float(capital) if capital is not None else configured_capital()
         self.target_capital = cap
+        self.risk_pct, self.risk_f, self.trend_g1 = effective_sizing(risk_pct)
         for p in (self.trades_csv, self.bars_csv):
             if os.path.exists(p):
                 os.remove(p)
@@ -642,7 +699,7 @@ class V96ShadowEngine:
                     if st["trend_position"] is None and not st["trend_stopped_lock"]:
                         eq_now = self.equity(c_px)
                         basis = trend_basis(eq_now, float(st["capital_base"]))
-                        q = floor_qty(TREND_G1 * wv * basis / c_px)
+                        q = floor_qty(self.trend_g1 * wv * basis / c_px)
                         ntl = q * c_px
                         free = eq_now - self._used_margin()
                         if ntl >= MIN_NTL and free >= ntl / LEV - 1e-9:
@@ -737,7 +794,7 @@ class V96ShadowEngine:
                     )
                 if sig:
                     wal = float(st["wallet"])
-                    q = floor_qty((BASE_RISK_F * wal / STOP_D[side]) / c_px)
+                    q = floor_qty((self.risk_f * wal / STOP_D[side]) / c_px)
                     ntl = q * c_px
                     eq_now = self.equity(c_px)
                     free = eq_now - self._used_margin()
@@ -1048,10 +1105,12 @@ def format_status_report(paper: bool, html: bool = False, recent_trades: int = 5
     sp = shadow_paths(paper)
     with _SHADOW_LOCK:
         if not os.path.exists(sp["state"]):
+            rp_w, _, g1_w = effective_sizing()
             return (
                 "🧪 V96 SHADOW 尚未啟動或尚無紀錄。\n"
                 f"設定：V96_SHADOW_ENABLED={'Y' if is_enabled() else 'N'}｜"
-                f"V96_SHADOW_CAPITAL=${configured_capital():.0f}"
+                f"V96_SHADOW_CAPITAL=${configured_capital():.0f}｜"
+                f"V96_SHADOW_RISK_PCT={rp_w:g}%（g1={g1_w:.4f}）"
             )
         with open(sp["state"], "r", encoding="utf-8") as f:
             st = json.load(f)
@@ -1084,6 +1143,14 @@ def format_status_report(paper: bool, html: bool = False, recent_trades: int = 5
     if abs(env_cap - float(st["capital_base"])) >= 1e-6:
         cap_note += f"（.env 已改為 ${env_cap:.0f}，下根整點生效）"
 
+    env_rp, _, env_g1 = effective_sizing()
+    st_rp, _, st_g1_default = effective_sizing(st.get("risk_pct") if st.get("risk_pct") is not None else 3.0)
+    raw_g1 = st.get("trend_g1")
+    st_g1 = float(raw_g1) if (raw_g1 is not None and math.isfinite(float(raw_g1)) and float(raw_g1) > 0) else st_g1_default
+    risk_note = f"短線 {st_rp:g}% 固定風險｜波段試單 g1={st_g1:.4f}"
+    if abs(env_rp - st_rp) >= 1e-6:
+        risk_note += f"（.env 已改為 {env_rp:g}% / g1={env_g1:.4f}，下根整點生效）"
+
     rv20_text = f"{st['last_trend_rv20']*100:.1f}%" if st.get("last_trend_rv20") else "N/A"
     s_text = st.get("last_trend_s") if st.get("last_trend_s") is not None else "待UTC00:00"
     b = (lambda s: f"<b>{s}</b>") if html else (lambda s: s)
@@ -1093,6 +1160,7 @@ def format_status_report(paper: bool, html: bool = False, recent_trades: int = 5
         f"啟用狀態：{'🟢 開啟' if is_enabled() else '⏸ 關閉'}｜開始：{st['started_at_utc8'][:16]}",
         f"最新 K 線：{st.get('last_bar_time') or '尚未推進'}（ETH ${mark:.2f}）",
         f"模擬本金基準：{cap_note}",
+        f"風險倍率：{risk_note}",
         "",
         b("💰 模擬績效"),
         f"  權益：${eq:.2f}（錢包 ${st['wallet']:.2f}｜浮盈 {unr:+.2f}）",

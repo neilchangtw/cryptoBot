@@ -690,7 +690,11 @@
     function renderV96Shadow(p){
       const now=$('v96Now'),ledger=$('v96Ledger'),recent=$('v96Recent'),gatesEl=$('v96Gates');
       const envCap=numeric(p.env_capital),capTxt=envCap===null?'-':`$${envCap.toFixed(0)}`;
-      $('v96Note').textContent=`純模擬前瞻觀察（完全不影響現行實盤）｜開關 V96_SHADOW_ENABLED=${p.enabled?'Y':'N'}｜環境變數本金 V96_SHADOW_CAPITAL=${capTxt}（可於 .env 隨時調整）｜通知 ${p.notify?'開':'關'}｜研究報告：${p.doc||'doc/research_results/v96/v96_report.md'}`;
+      const envRp=numeric(p.env_risk_pct)??3,envG1=numeric(p.env_trend_g1)??0.28;
+      const actRp=numeric(p.risk_pct)??envRp,actG1=numeric(p.trend_g1)??envG1;
+      const fmtRp=v=>Number.isInteger(v)?String(v):Number(v).toFixed(2).replace(/\.?0+$/,'');
+      $('v96ShadowTitle').textContent=`V96 前瞻模擬（短線 Q20+${fmtRp(actRp)}%固定風險 L+S ＋ 波段三層硬止損金字塔 g1=${actG1.toFixed(4)}）`;
+      $('v96Note').textContent=`純模擬前瞻觀察（完全不影響現行實盤）｜開關 V96_SHADOW_ENABLED=${p.enabled?'Y':'N'}｜本金 V96_SHADOW_CAPITAL=${capTxt}｜風險 V96_SHADOW_RISK_PCT=${fmtRp(envRp)}%（g1=${envG1.toFixed(4)}）｜通知 ${p.notify?'開':'關'}｜研究報告：${p.doc||'doc/research_results/v96/v96_report.md'}`;
       if(p.status!=='ok'){
         $('v96Updated').textContent=p.enabled?'待命中':'已關閉';
         now.innerHTML=`<h3>現在狀態與信號</h3><div class="signal-empty">${esc(p.reason||'尚未有紀錄')}</div>`;
@@ -704,7 +708,8 @@
       const sTxt=p.trend_s==null?'待 UTC 00:00':Number(p.trend_s).toFixed(2);
       const rvTxt=p.trend_rv20==null?'N/A':`${(Number(p.trend_rv20)*100).toFixed(1)}%`;
       const capDiff=Math.abs((numeric(p.env_capital)||0)-(numeric(p.capital_base)||0))>=0.01?`（.env 已改 ${capTxt}，下根整點套用）`:'';
-      now.innerHTML=`<h3>現在狀態與信號</h3><div class="edge-big"><b class="text-${p.net_total>=0?'green':'red'}">${money(p.net_total)}</b><span>報酬 ${p.ret_pct>=0?'+':''}${Number(p.ret_pct).toFixed(2)}%｜MDD ${Number(p.max_mdd_pct).toFixed(2)}%</span></div><div class="edge-sub">模擬權益 <b>$${Number(p.equity).toFixed(2)}</b>（錢包 $${Number(p.wallet).toFixed(2)}｜浮盈 ${money(p.unrealized)}）<br>本金基準：$${Number(p.capital_base).toFixed(0)}${esc(capDiff)}<br>Q20W30 排名：${esc(qTxt)}<br>日線 TSMOM：s=${esc(sTxt)}｜20d波動 ${esc(rvTxt)}｜${p.trend_in_pos?'多頭狀態':'空手狀態'}</div>`;
+      const rpDiff=Math.abs(envRp-actRp)>=0.005?`（.env 已改 ${fmtRp(envRp)}% / g1=${envG1.toFixed(4)}，下根整點套用）`:'';
+      now.innerHTML=`<h3>現在狀態與信號</h3><div class="edge-big"><b class="text-${p.net_total>=0?'green':'red'}">${money(p.net_total)}</b><span>報酬 ${p.ret_pct>=0?'+':''}${Number(p.ret_pct).toFixed(2)}%｜MDD ${Number(p.max_mdd_pct).toFixed(2)}%</span></div><div class="edge-sub">模擬權益 <b>$${Number(p.equity).toFixed(2)}</b>（錢包 $${Number(p.wallet).toFixed(2)}｜浮盈 ${money(p.unrealized)}）<br>本金基準：$${Number(p.capital_base).toFixed(0)}${esc(capDiff)}<br>風險倍率：短線 ${esc(fmtRp(actRp))}%｜波段試單 g1=${actG1.toFixed(4)}${esc(rpDiff)}<br>Q20W30 排名：${esc(qTxt)}<br>日線 TSMOM：s=${esc(sTxt)}｜20d波動 ${esc(rvTxt)}｜${p.trend_in_pos?'多頭狀態':'空手狀態'}</div>`;
       const st=p.stats||{},pos=p.positions||[];
       const legRow=(name,pnl,cnt)=>`<div class="edge-item"><span></span><b>${name}</b><strong class="${(Number(pnl)||0)>=0?'text-green':'text-red'}">${money(pnl)}</strong><small>${cnt} 筆</small></div>`;
       const posHtml=pos.length?pos.map(x=>`<div class="edge-item"><span></span><b>${esc(x.label)} ${Number(x.qty).toFixed(3)} ETH</b><strong class="${(Number(x.unrealized)||0)>=0?'text-green':'text-red'}">${money(x.unrealized)}</strong><small>均價 $${Number(x.avg_price).toFixed(2)}｜名目 $${Number(x.notional).toFixed(0)}｜止損 $${Number(x.stop_px).toFixed(2)}（${esc(x.stop_mode)}）${x.next_add?`｜下層 ${esc(x.next_add)}`:''}</small></div>`).join(''):'<div class="edge-sub">目前空手待命中</div>';

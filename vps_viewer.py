@@ -1820,11 +1820,21 @@ class DataStore:
 
     def v96_shadow(self):
         """V96 短線＋波段多單 SHADOW 唯讀狀態與交易紀錄（不載入 pandas，不影響實盤）。"""
-        env = self._read_env_vars({"V96_SHADOW_ENABLED", "V96_SHADOW_CAPITAL", "V96_SHADOW_NOTIFY"})
+        env = self._read_env_vars({
+            "V96_SHADOW_ENABLED",
+            "V96_SHADOW_CAPITAL",
+            "V96_SHADOW_RISK_PCT",
+            "V96_SHADOW_NOTIFY",
+        })
         enabled = env.get("V96_SHADOW_ENABLED", "Y").upper() in {"Y", "YES", "TRUE", "1", "ON"}
         env_capital = _number(env.get("V96_SHADOW_CAPITAL"), 1500.0)
         if env_capital is None or env_capital <= 0:
             env_capital = 1500.0
+        env_risk_pct = _number(env.get("V96_SHADOW_RISK_PCT"), 3.0)
+        if env_risk_pct is None or env_risk_pct <= 0 or env_risk_pct > 10.0:
+            env_risk_pct = 3.0
+        env_risk_pct = round(env_risk_pct, 2)
+        env_trend_g1 = round(0.28 * (env_risk_pct / 3.0), 4)
         state_path = LIVE_DIR / "v96_shadow_state.json"
         trades_path = LIVE_DIR / "v96_shadow_trades.csv"
         base = {
@@ -1832,6 +1842,8 @@ class DataStore:
             "readonly": True,
             "enabled": enabled,
             "env_capital": round(env_capital, 2),
+            "env_risk_pct": env_risk_pct,
+            "env_trend_g1": env_trend_g1,
             "notify": env.get("V96_SHADOW_NOTIFY", "N").upper() in {"Y", "YES", "TRUE", "1", "ON"},
             "doc": "doc/research_results/v96/v96_report.md",
         }
@@ -1929,6 +1941,13 @@ class DataStore:
                         "net": round(_number(r.get("net_usd"), 0.0) or 0.0, 2),
                     })
 
+            st_risk_pct = _number(st.get("risk_pct"), None)
+            if st_risk_pct is None or st_risk_pct <= 0 or st_risk_pct > 10.0:
+                st_risk_pct = 3.0
+            st_trend_g1 = _number(st.get("trend_g1"), None)
+            if st_trend_g1 is None or st_trend_g1 <= 0:
+                st_trend_g1 = round(0.28 * (st_risk_pct / 3.0), 4)
+
             return {
                 **base,
                 "status": "ok",
@@ -1936,6 +1955,8 @@ class DataStore:
                 "last_bar": str(st.get("last_bar_time") or "")[:16],
                 "last_close": round(mark, 2) if mark > 0 else None,
                 "capital_base": round(cap_base, 2),
+                "risk_pct": round(st_risk_pct, 2),
+                "trend_g1": round(st_trend_g1, 4),
                 "wallet": round(wallet, 2),
                 "equity": round(equity, 2),
                 "unrealized": round(upnl, 2),
