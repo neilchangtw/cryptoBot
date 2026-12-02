@@ -26,6 +26,7 @@ import threading
 import paths  # 多實例路徑；必須最先 import（會優先載入 INSTANCE_DIR/.env，見 paths.py）
 import strategy
 import signal_status
+import v96_shadow
 import data_feed
 from entry_overlays import EntryMarket
 import recorder
@@ -650,6 +651,7 @@ def _handle_help():
         "/trades — 最近 5 筆交易\n"
         "/alerts — 今日告警日誌（別名 /warn）\n"
         "/cb — 風控熔斷狀態 + 策略健康度\n"
+        "/v96 — V96 Shadow 獨立模擬觀察報表\n"
         "/help — 顯示此說明\n"
         "\n<b>控制（管理員限定）</b>\n"
         "/pause — 暫停開新倉\n"
@@ -675,6 +677,8 @@ def main():
     logger.info(f"  Symbol: {SYMBOL} | Notional: ${strategy.NOTIONAL} | Fee: ${strategy.FEE}")
     logger.info(f"  GK 配保證金：{'開 ' + str(strategy.GK_MARGIN_MULT) if strategy.GK_MARGIN_ENABLED else '關'}")
     logger.info("  V44 進場覆蓋：CT5=%s、Q20W30=%s", strategy.CT5_ENABLED, strategy.Q20W30_ENABLED)
+    logger.info("  V96 Shadow：%s｜本金 $%.0f（V96_SHADOW_CAPITAL，純模擬不影響實盤）",
+                "開" if v96_shadow.is_enabled() else "關", v96_shadow.configured_capital())
     logger.info(f"=" * 60)
 
     # 初始化 Executor
@@ -794,6 +798,8 @@ def main():
                                 _handle_alerts(cmd_logger)
                             elif cmd_lower == "/cb":
                                 _handle_circuit_breaker(executor, cmd_logger)
+                            elif cmd_lower in ("/v96", "/v96shadow"):
+                                send_telegram_message(v96_shadow.format_status_report(paper=PAPER_TRADING, html=True, recent_trades=5))
                             elif cmd_lower == "/pause":
                                 _handle_pause(executor, cmd_logger)
                             elif cmd_lower == "/resume":
@@ -1188,6 +1194,19 @@ def main():
 
             # ── 7. 狀態持久化 ──
             executor.save_state()
+
+            # ── 7b. V96 Shadow 獨立前瞻模擬（完全隔離，任何異常皆不影響現行實盤）──
+            try:
+                v96_shadow.run_hourly_hook(
+                    df_ind=df,
+                    idx=idx,
+                    eth_closed=eth_df.iloc[:idx + 1],
+                    paper=PAPER_TRADING,
+                    existing_market=market,
+                    notify_fn=send_telegram_message,
+                )
+            except Exception as _v96_exc:
+                logger.warning("V96 Shadow 本小時更新略過（不影響實盤）：%s", _v96_exc)
 
             # ── 8. 心跳 ──
             if executor.bar_counter - last_heartbeat_bar >= HEARTBEAT_INTERVAL:
