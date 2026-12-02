@@ -775,6 +775,10 @@ def main():
                     # 回覆導向：處理期間本執行緒發的訊息只回原聊天室（不打擾其他群組）
                     set_reply_target(origin_chat)
                     try:
+                        if cmd_lower in ("/v96", "/v96shadow"):
+                            # 純唯讀查詢，獨立於實盤 executor._lock 之外
+                            send_telegram_message(v96_shadow.format_status_report(paper=PAPER_TRADING, html=True, recent_trades=5))
+                            continue
                         with executor._lock:
                             if cmd_lower in ("/cleanup", "/clean"):
                                 _handle_cleanup(executor, cmd_logger)
@@ -798,8 +802,6 @@ def main():
                                 _handle_alerts(cmd_logger)
                             elif cmd_lower == "/cb":
                                 _handle_circuit_breaker(executor, cmd_logger)
-                            elif cmd_lower in ("/v96", "/v96shadow"):
-                                send_telegram_message(v96_shadow.format_status_report(paper=PAPER_TRADING, html=True, recent_trades=5))
                             elif cmd_lower == "/pause":
                                 _handle_pause(executor, cmd_logger)
                             elif cmd_lower == "/resume":
@@ -1206,7 +1208,8 @@ def main():
                     notify_fn=send_telegram_message,
                 )
             except Exception as _v96_exc:
-                logger.warning("V96 Shadow 本小時更新略過（不影響實盤）：%s", _v96_exc)
+                # 僅記 INFO（寫入 system.log），不寫 WARNING 避免污染實盤 alerts.log 與心跳告警數
+                logger.info("[V96 SHADOW] 本小時更新略過（不影響實盤）：%s", _v96_exc)
 
             # ── 8. 心跳 ──
             if executor.bar_counter - last_heartbeat_bar >= HEARTBEAT_INTERVAL:

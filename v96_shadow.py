@@ -20,6 +20,8 @@ import json
 import logging
 import math
 import os
+import threading
+import time
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
@@ -32,6 +34,8 @@ import paths
 import strategy
 
 logger = logging.getLogger("v96_shadow")
+_SHADOW_LOCK = threading.Lock()
+_shadow_q20_history = None
 
 UTC8 = timezone(timedelta(hours=8))
 
@@ -95,7 +99,7 @@ def configured_capital() -> float:
             raise ValueError("non-positive")
         return round(val, 2)
     except ValueError:
-        logger.warning("V96_SHADOW_CAPITAL=%r 無效，退回預設 1500", raw)
+        logger.info("[V96 SHADOW] V96_SHADOW_CAPITAL=%r 無效，退回預設 1500", raw)
         return 1500.0
 
 
@@ -156,13 +160,78 @@ def fetch_latest_funding_rate(bar_close_utc: datetime) -> float:
 
 
 def fetch_closed_daily_closes(bar_close_utc: datetime) -> list[float]:
-    """抓取截至 bar_close_utc（UTC 00:00 收盤）前已收盤之日線收盤價（至少 70 天）。"""
-    df_1d = data_feed.fetch_klines("ETHUSDT", "1d", limit=85)
-    # data_feed['datetime'] 為開盤時間 UTC+8 → 開盤 UTC = datetime - 8h，收盤 UTC = 開盤 UTC + 24h
-    close_utc = df_1d["datetime"] - pd.Timedelta(hours=8) + pd.Timedelta(hours=24)
-    target_naive = bar_close_utc.replace(tzinfo=None)
-    closed = df_1d[close_utc <= target_naive]
-    return [float(x) for x in closed["close"].tolist()]
+    """獨立輕量抓取截至 bar_close_utc 前已收盤之日線收盤價（不共用 data_feed 快取與鎖，最長 12s）。"""
+    last_err = None
+    data = None
+    for attempt in range(2):
+        try:
+            resp = requests.get(
+                data_feed.FUTURES_KLINES_URL,
+                params={"symbol": "ETHUSDT", "interval": "1d", "limit": 85},
+                timeout=6,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            break
+        except Exception as exc:
+            last_err = exc
+            if attempt == 0:
+                time.sleep(1)
+    if not data:
+        raise ConnectionError(f"V96 Shadow 日線抓取失敗：{last_err}")
+
+    target_ms = int(bar_close_utc.timestamp() * 1000)
+    closes = []
+    for row in data:
+        open_ms = int(row[0])
+        close_ms = open_ms + 86_400_000  # 1d 收盤時間（UTC ms）
+        if close_ms <= target_ms:
+            closes.append(float(row[4]))
+    return closes
+
+
+def _fetch_isolated_q20_rank(eth_closed: pd.DataFrame) -> float | None:
+    """獨立維護 Shadow 專用 Q20W30 歷史快取，絕不修改 data_feed._entry_history。"""
+    global _shadow_q20_history
+    cols = ["datetime", "high", "low", "close"]
+    count = entry_overlays.Q20W30_HISTORY
+    end = eth_closed["datetime"].iloc[-1]
+    hours = pd.date_range(end=end, periods=count, freq="h")
+    if _shadow_q20_history is None:
+        cache_path = os.path.join(paths.CODE_DIR, "data", "ETHUSDT_1h_latest730d.csv")
+        try:
+            _shadow_q20_history = pd.read_csv(cache_path, usecols=cols, parse_dates=["datetime"])
+        except (OSError, ValueError):
+            _shadow_q20_history = eth_closed[cols].iloc[:0].copy()
+
+    def _merge(rows):
+        return (
+            pd.concat([_shadow_q20_history, rows[cols]], ignore_index=True)
+            .drop_duplicates("datetime", keep="last")
+            .set_index("datetime")
+            .reindex(hours)
+            .rename_axis("datetime")
+            .reset_index()
+        )
+
+    _shadow_q20_history = _merge(eth_closed)
+    # 最多補 2 頁（約 2,000h），避免無快取時阻塞主循環；不足則安全退回 None
+    for _ in range(2):
+        missing = _shadow_q20_history[cols[1:]].isna().any(axis=1)
+        if not missing.any():
+            break
+        start = _shadow_q20_history.loc[missing, "datetime"].iloc[0]
+        utc_start = (start - timedelta(hours=8)).tz_localize("UTC")
+        limit = min(999, int((end - start) / entry_overlays.HOUR) + 1)
+        page = data_feed._fetch_from_binance(
+            "ETHUSDT", "1h", limit, 1,
+            start_ms=int(utc_start.timestamp() * 1000), timeout=4,
+        )
+        page = page[page["datetime"].isin(_shadow_q20_history.loc[missing, "datetime"])]
+        if page.empty:
+            break
+        _shadow_q20_history = _merge(page)
+    return entry_overlays.market_series(_shadow_q20_history, ct5=False, q20w30=True)[-1].vol_rank
 
 
 def shadow_paths(paper: bool) -> dict[str, str]:
@@ -247,7 +316,7 @@ class V96ShadowEngine:
                 with open(self.state_path, "r", encoding="utf-8") as f:
                     return json.load(f)
             except Exception as exc:
-                logger.warning("讀取 V96 Shadow 狀態檔失敗，重新初始化：%s", exc)
+                logger.info("[V96 SHADOW] 讀取狀態檔失敗，重新初始化：%s", exc)
         st = self._default_state(self.target_capital)
         _atomic_write_json(self.state_path, st)
         return st
@@ -685,64 +754,86 @@ def run_hourly_hook(
     existing_market=None,
     notify_fn=None,
 ):
-    """供 main_eth.py 每小時主循環尾端呼叫（完整 try/except 隔離，絕不影響實盤）。"""
+    """供 main_eth.py 每小時主循環尾端呼叫（獨立鎖＋完整隔離，絕不影響實盤）。"""
     if not is_enabled():
         return []
-    sp = shadow_paths(paper)
-    eng = V96ShadowEngine(sp["state"], sp["trades"], sp["bars"])
+    with _SHADOW_LOCK:
+        sp = shadow_paths(paper)
+        eng = V96ShadowEngine(sp["state"], sp["trades"], sp["bars"])
 
-    q20_rank = None
-    if existing_market is not None and getattr(existing_market, "vol_rank", None) is not None:
-        q20_rank = existing_market.vol_rank
-    else:
-        try:
-            mkt = data_feed.fetch_entry_market(eth_closed, ct5=False, q20w30=True)
-            q20_rank = mkt.vol_rank
-        except Exception as exc:
-            logger.warning("V96 Shadow 無法取得 Q20W30 排名（本小時保守略過短線新倉）：%s", exc)
+        q20_rank = None
+        if existing_market is not None and getattr(existing_market, "vol_rank", None) is not None:
+            q20_rank = existing_market.vol_rank
+        else:
+            try:
+                q20_rank = _fetch_isolated_q20_rank(eth_closed)
+            except Exception as exc:
+                logger.info("[V96 SHADOW] 無法取得 Q20W30 排名（本小時保守略過短線新倉）：%s", exc)
 
-    bar_open_utc8 = pd.Timestamp(df_ind.iloc[idx]["datetime"]).to_pydatetime()
-    bar_close_utc = (bar_open_utc8 + timedelta(hours=1) - timedelta(hours=8)).replace(tzinfo=timezone.utc)
-    fr = fetch_latest_funding_rate(bar_close_utc)
+        bar_open_utc8 = pd.Timestamp(df_ind.iloc[idx]["datetime"]).to_pydatetime()
+        bar_close_utc = (bar_open_utc8 + timedelta(hours=1) - timedelta(hours=8)).replace(tzinfo=timezone.utc)
+        fr = fetch_latest_funding_rate(bar_close_utc)
 
-    events = eng.process_bar(df_ind, idx, q20_vol_rank=q20_rank, funding_rate=fr)
-    for ev in events:
-        logger.info("[V96 SHADOW] %s", ev)
+        events = eng.process_bar(df_ind, idx, q20_vol_rank=q20_rank, funding_rate=fr)
+        for ev in events:
+            logger.info("[V96 SHADOW] %s", ev)
 
-    if events and notify_enabled() and notify_fn is not None:
-        eq = eng.equity(float(df_ind.iloc[idx]["close"]))
-        net = eq - float(eng.state["initial_capital"]) - float(eng.state.get("net_capital_flow", 0.0))
-        msg = (
-            "<b>🧪 V96 SHADOW 動態（純觀察模擬）</b>\n"
-            "━━━━━━━━━━━━━━━\n"
-            + "\n".join(f"• {e}" for e in events)
-            + f"\n💼 模擬權益：${eq:.2f}（累計 {net:+.2f} USD｜本金基準 ${eng.state['capital_base']:.0f}）"
-        )
-        try:
-            notify_fn(msg, include_groups=False)
-        except Exception:
-            pass
-    return events
+        if events and notify_enabled() and notify_fn is not None:
+            eq = eng.equity(float(df_ind.iloc[idx]["close"]))
+            net = eq - float(eng.state["initial_capital"]) - float(eng.state.get("net_capital_flow", 0.0))
+            msg = (
+                "<b>🧪 V96 SHADOW 動態（純觀察模擬）</b>\n"
+                "━━━━━━━━━━━━━━━\n"
+                + "\n".join(f"• {e}" for e in events)
+                + f"\n💼 模擬權益：${eq:.2f}（累計 {net:+.2f} USD｜本金基準 ${eng.state['capital_base']:.0f}）"
+            )
+            try:
+                notify_fn(msg, include_groups=False)
+            except Exception:
+                pass
+        return events
 
 
 def format_status_report(paper: bool, html: bool = False, recent_trades: int = 5) -> str:
-    """產出 V96 Shadow 狀態報表（供 CLI 與 Telegram /v96 共用）。"""
+    """純唯讀產出 V96 Shadow 狀態報表（絕不寫檔、絕不干擾實盤或主循環）。"""
     sp = shadow_paths(paper)
-    if not os.path.exists(sp["state"]):
-        return (
-            "🧪 V96 SHADOW 尚未啟動或尚無紀錄。\n"
-            f"設定：V96_SHADOW_ENABLED={'Y' if is_enabled() else 'N'}｜"
-            f"V96_SHADOW_CAPITAL=${configured_capital():.0f}"
-        )
-    eng = V96ShadowEngine(sp["state"], sp["trades"], sp["bars"])
-    st = eng.state
+    with _SHADOW_LOCK:
+        if not os.path.exists(sp["state"]):
+            return (
+                "🧪 V96 SHADOW 尚未啟動或尚無紀錄。\n"
+                f"設定：V96_SHADOW_ENABLED={'Y' if is_enabled() else 'N'}｜"
+                f"V96_SHADOW_CAPITAL=${configured_capital():.0f}"
+            )
+        with open(sp["state"], "r", encoding="utf-8") as f:
+            st = json.load(f)
+        recent_rows = []
+        if recent_trades > 0 and os.path.exists(sp["trades"]):
+            try:
+                with open(sp["trades"], "r", encoding="utf-8-sig") as f:
+                    recent_rows = list(csv.DictReader(f))[-recent_trades:]
+            except Exception:
+                recent_rows = []
+
     mark = float(st.get("last_close") or 0.0)
-    eq = eng.equity(mark) if mark > 0 else float(st["wallet"])
-    unr = eq - float(st["wallet"])
+    upnl = 0.0
+    if mark > 0:
+        for p in st.get("base_positions", {}).values():
+            sg = 1.0 if p["side"] == "L" else -1.0
+            upnl += sg * float(p["q"]) * (mark - float(p["avg"]))
+        tp_u = st.get("trend_position")
+        if tp_u is not None:
+            upnl += float(tp_u["q"]) * (mark - float(tp_u["avg"]))
+    eq = float(st["wallet"]) + upnl
+    unr = upnl
     net_total = eq - float(st["initial_capital"]) - float(st.get("net_capital_flow", 0.0))
     ret_pct = net_total / max(float(st["capital_base"]), 1.0) * 100.0
     stats = st["stats"]
     wr = (stats["wins"] / stats["total_trades"] * 100.0) if stats["total_trades"] > 0 else 0.0
+
+    env_cap = configured_capital()
+    cap_note = f"${st['capital_base']:.0f}"
+    if abs(env_cap - float(st["capital_base"])) >= 1e-6:
+        cap_note += f"（.env 已改為 ${env_cap:.0f}，下根整點生效）"
 
     rv20_text = f"{st['last_trend_rv20']*100:.1f}%" if st.get("last_trend_rv20") else "N/A"
     s_text = st.get("last_trend_s") if st.get("last_trend_s") is not None else "待UTC00:00"
@@ -752,7 +843,7 @@ def format_status_report(paper: bool, html: bool = False, recent_trades: int = 5
         "━━━━━━━━━━━━━━━",
         f"啟用狀態：{'🟢 開啟' if is_enabled() else '⏸ 關閉'}｜開始：{st['started_at_utc8'][:16]}",
         f"最新 K 線：{st.get('last_bar_time') or '尚未推進'}（ETH ${mark:.2f}）",
-        f"環境變數本金：${st['capital_base']:.0f}（V96_SHADOW_CAPITAL，可隨時調整）",
+        f"模擬本金基準：{cap_note}",
         "",
         b("💰 模擬績效"),
         f"  權益：${eq:.2f}（錢包 ${st['wallet']:.2f}｜浮盈 {unr:+.2f}）",
@@ -794,20 +885,14 @@ def format_status_report(paper: bool, html: bool = False, recent_trades: int = 5
     if not has_pos:
         lines.append("  空手待命中 🏖")
 
-    if recent_trades > 0 and os.path.exists(sp["trades"]):
-        try:
-            with open(sp["trades"], "r", encoding="utf-8-sig") as f:
-                rows = list(csv.DictReader(f))
-            if rows:
-                lines.append("")
-                lines.append(b(f"📝 最近 {min(recent_trades, len(rows))} 筆平倉"))
-                for r in rows[-recent_trades:]:
-                    leg_lb = "波段" if r["leg"] == "trend" else "短線"
-                    lines.append(
-                        f"  • {r['exit_time_utc8'][5:16]} {leg_lb}{r['side']}({r['exit_reason']}) "
-                        f"${r['entry_price']}→${r['exit_price']} 淨 {float(r['net_usd']):+.2f}"
-                    )
-        except Exception:
-            pass
+    if recent_rows:
+        lines.append("")
+        lines.append(b(f"📝 最近 {len(recent_rows)} 筆平倉"))
+        for r in recent_rows:
+            leg_lb = "波段" if r["leg"] == "trend" else "短線"
+            lines.append(
+                f"  • {r['exit_time_utc8'][5:16]} {leg_lb}{r['side']}({r['exit_reason']}) "
+                f"${r['entry_price']}→${r['exit_price']} 淨 {float(r['net_usd']):+.2f}"
+            )
 
     return "\n".join(lines)
