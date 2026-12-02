@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import ast
 import csv
+import gzip
 import json
 import os
 import subprocess
@@ -60,10 +61,12 @@ RUN_BACKTEST_PATH = ROOT / "run_backtest.py"
 STRATEGY_PATH = ROOT / "strategy.py"
 BINANCE_KLINES_URL = "https://fapi.binance.com/fapi/v1/klines"
 BINANCE_PRICE_URL = "https://fapi.binance.com/fapi/v1/ticker/price"
-KLINE_TTL_SECONDS = 55
+KLINE_TTL_SECONDS = 60
+KLINE_STALE_MAX_SECONDS = 3600
 PRICE_TTL_SECONDS = 5
 PRICE_FAILURE_TTL_SECONDS = 3
-SIGNAL_TTL_SECONDS = 20
+SIGNAL_TTL_SECONDS = 60
+SIGNAL_STALE_MAX_SECONDS = 3600
 SIGNAL_TIMEOUT_SECONDS = 20
 MAX_KLINES = 1000
 MAX_RANGE_KLINES = 30000
@@ -487,10 +490,14 @@ class DataStore:
         self._lock = threading.RLock()
         self._trades_cache = {}
         self._klines_cache = {}
+        self._local_klines_cache = {}
+        self._artifact_cache = {}
+        self._kline_bg_keys = set()
         self._price_cache = None
         self._price_retry_after = 0.0
         self._price_last_error = None
         self._signal_cache = None
+        self._signal_bg_running = False
         self._signal_refresh_lock = threading.Lock()
         self._price_refresh_lock = threading.Lock()
         self._last_kline_error = None
@@ -527,6 +534,23 @@ class DataStore:
     def source_label(source):
         return {"live": "實戰", "backtest": "回測"}.get(source, source)
 
+    def _read_local_klines(self, path):
+        """依檔案 mtime+size 快取本機 730 天 K 線 CSV，避免每次 /api/meta 重解析 17,500 行。"""
+        try:
+            st = path.stat()
+        except OSError as exc:
+            raise OSError(str(exc)) from exc
+        sig = (st.st_mtime, st.st_size)
+        key = str(path)
+        with self._lock:
+            cached = self._local_klines_cache.get(key)
+            if cached and cached[0] == sig:
+                return cached[1]
+        rows = _parse_local_klines(path)
+        with self._lock:
+            self._local_klines_cache[key] = (sig, rows)
+        return rows
+
     def available_date_bounds(self, source, trades=None):
         timestamps = []
         for row in trades if trades is not None else self.trades(source):
@@ -540,7 +564,7 @@ class DataStore:
                 if not path.is_file():
                     continue
                 try:
-                    candles = _parse_local_klines(path)
+                    candles = self._read_local_klines(path)
                 except OSError:
                     continue
                 if candles:
@@ -575,11 +599,21 @@ class DataStore:
 
     def read_artifact(self, source, artifact):
         path = self.artifact_path(source, artifact)
-        if not path.is_file():
+        try:
+            st = path.stat()
+        except OSError:
             return [], None
+        sig = (st.st_mtime, st.st_size)
+        key = (source, artifact, str(path))
+        with self._lock:
+            cached = self._artifact_cache.get(key)
+            if cached and cached[0] == sig:
+                return cached[1], None
         rows, error = _read_csv(path)
         if error:
             return [], str(error)
+        with self._lock:
+            self._artifact_cache[key] = (sig, rows)
         return rows, None
 
     def trades(self, source="live"):
@@ -784,16 +818,7 @@ class DataStore:
                 self._price_last_error = None
                 return self._price_result(self._price_cache)
 
-    def klines(self, source="live", start=None, end=None):
-        start_ms = int(start.timestamp() * 1000) if start else None
-        end_ms = int(end.timestamp() * 1000) - 1 if end else None
-        cache_key = (source, start_ms, end_ms)
-        now = time.time()
-        with self._lock:
-            cached = self._klines_cache.get(cache_key)
-            if cached and now - cached[0] < KLINE_TTL_SECONDS:
-                return cached[1]
-
+    def _load_klines_sync(self, source, start_ms, end_ms, cache_key):
         rows = None
         errors = []
         local_paths = (
@@ -806,7 +831,7 @@ class DataStore:
                 if not path.is_file():
                     continue
                 try:
-                    rows = _parse_local_klines(path)
+                    rows = self._read_local_klines(path)
                     if rows:
                         break
                 except OSError as exc:
@@ -825,7 +850,7 @@ class DataStore:
                 if not path.is_file():
                     continue
                 try:
-                    rows = _parse_local_klines(path)
+                    rows = self._read_local_klines(path)
                     if rows:
                         break
                 except OSError as exc:
@@ -843,6 +868,38 @@ class DataStore:
             self._klines_cache[cache_key] = (time.time(), rows)
             self._last_kline_error = errors[-1] if errors else None
         return rows
+
+    def _refresh_klines_bg(self, source, start_ms, end_ms, cache_key):
+        try:
+            self._load_klines_sync(source, start_ms, end_ms, cache_key)
+        except Exception:
+            pass
+        finally:
+            with self._lock:
+                self._kline_bg_keys.discard(cache_key)
+
+    def klines(self, source="live", start=None, end=None):
+        start_ms = int(start.timestamp() * 1000) if start else None
+        end_ms = int(end.timestamp() * 1000) - 1 if end else None
+        cache_key = (source, start_ms, end_ms)
+        now = time.time()
+        with self._lock:
+            cached = self._klines_cache.get(cache_key)
+            if cached:
+                age = now - cached[0]
+                if age < KLINE_TTL_SECONDS:
+                    return cached[1]
+                # 實戰 K 線過期時先秒回上一份有效快取，背景靜默更新，避免每次開頁卡住等 Binance
+                if source == "live" and self.allow_network and age < KLINE_STALE_MAX_SECONDS:
+                    if cache_key not in self._kline_bg_keys:
+                        self._kline_bg_keys.add(cache_key)
+                        threading.Thread(
+                            target=self._refresh_klines_bg,
+                            args=(source, start_ms, end_ms, cache_key),
+                            daemon=True,
+                        ).start()
+                    return cached[1]
+        return self._load_klines_sync(source, start_ms, end_ms, cache_key)
 
     def selection_window(self, source="live", start_date=None, end_date=None, days=30):
         if start_date is not None or end_date is not None:
@@ -956,14 +1013,7 @@ class DataStore:
             position["unrealized_pnl_usd"] = move_pct / 100 * entry * qty if qty else None
         return state
 
-    def signal(self):
-        """呼叫既有唯讀診斷，避免 viewer 複製策略判斷。"""
-        now = time.time()
-        with self._lock:
-            cached = self._signal_cache
-            if cached and now - cached[0] < SIGNAL_TTL_SECONDS and cached[2] == _mtime(STATE_PATH):
-                return cached[1]
-
+    def _compute_signal_sync(self):
         with self._signal_refresh_lock:
             now = time.time()
             state_version = _mtime(STATE_PATH)
@@ -1004,10 +1054,58 @@ class DataStore:
                 "server_time_display": _display_time(datetime.now(timezone.utc)),
                 "source_label": "實戰",
                 "cache_ttl_seconds": SIGNAL_TTL_SECONDS,
+                "stale": False,
             })
             with self._lock:
                 self._signal_cache = (time.time(), payload, state_version)
             return payload
+
+    def _refresh_signal_bg(self):
+        try:
+            self._compute_signal_sync()
+        except Exception:
+            pass
+        finally:
+            with self._lock:
+                self._signal_bg_running = False
+
+    def signal(self):
+        """呼叫既有唯讀診斷，避免 viewer 複製策略判斷；快取過期時先秒回舊值並背景刷新。"""
+        now = time.time()
+        state_version = _mtime(STATE_PATH)
+        with self._lock:
+            cached = self._signal_cache
+            if cached:
+                age = now - cached[0]
+                if age < SIGNAL_TTL_SECONDS and cached[2] == state_version:
+                    return cached[1]
+                if age < SIGNAL_STALE_MAX_SECONDS:
+                    if not self._signal_bg_running:
+                        self._signal_bg_running = True
+                        threading.Thread(target=self._refresh_signal_bg, daemon=True).start()
+                    return {**cached[1], "stale": True}
+        return self._compute_signal_sync()
+
+    def start_warmup(self):
+        """服務啟動後於背景預熱主要快取，讓首次開頁即秒出畫面（純唯讀，不影響實盤）。"""
+        def _run():
+            try:
+                meta_info = self.meta()
+                live_src = next((s for s in meta_info.get("sources", []) if s["id"] == "live"), None)
+                if live_src and live_src.get("max_date"):
+                    end_d = date.fromisoformat(live_src["max_date"])
+                    start_d = end_d - timedelta(days=29)
+                    min_d = date.fromisoformat(live_src["min_date"]) if live_src.get("min_date") else start_d
+                    if start_d < min_d:
+                        start_d = min_d
+                    self.data(source="live", start_date=start_d.isoformat(), end_date=end_d.isoformat())
+                    self.analysis(source="live", start_date=start_d.isoformat(), end_date=end_d.isoformat())
+                self.edge("live")
+                self.v96_shadow()
+                self.signal()
+            except Exception:
+                pass
+        threading.Thread(target=_run, name="viewer-warmup", daemon=True).start()
 
     def meta(self):
         sources = []
@@ -2062,24 +2160,38 @@ class DataStore:
 
 
 def make_handler(store: DataStore):
+    html_cache = [None, b""]
+    html_lock = threading.Lock()
+
     class Handler(BaseHTTPRequestHandler):
-        def _json(self, payload, status=200):
-            body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        def _send_bytes(self, body: bytes, content_type: str, status: int = 200):
+            accept_enc = (self.headers.get("Accept-Encoding") or "").lower()
+            use_gzip = "gzip" in accept_enc and len(body) >= 512
+            if use_gzip:
+                body = gzip.compress(body, compresslevel=5)
             self.send_response(status)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Type", content_type)
+            if use_gzip:
+                self.send_header("Content-Encoding", "gzip")
+                self.send_header("Vary", "Accept-Encoding")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(body)
 
+        def _json(self, payload, status=200):
+            body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            self._send_bytes(body, "application/json; charset=utf-8", status=status)
+
         def _html(self):
-            body = HTML_PATH.read_bytes()
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            self.wfile.write(body)
+            st = HTML_PATH.stat()
+            sig = (st.st_mtime, st.st_size)
+            with html_lock:
+                if html_cache[0] != sig:
+                    html_cache[1] = HTML_PATH.read_bytes()
+                    html_cache[0] = sig
+                body = html_cache[1]
+            self._send_bytes(body, "text/html; charset=utf-8", status=200)
 
         def do_GET(self):
             parsed = urlparse(self.path)
@@ -2198,7 +2310,10 @@ def main():
 
     if not HTML_PATH.is_file():
         raise SystemExit(f"缺少頁面：{HTML_PATH}")
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(DataStore(not args.offline)))
+    store = DataStore(not args.offline)
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(store))
+    if not args.offline:
+        store.start_warmup()
     print(f"CryptoBot 唯讀 Viewer：http://{args.host}:{args.port}", flush=True)
     print(f"Instance data：{INSTANCE_DIR}", flush=True)
     print("只提供 GET；不載入 .env、不下單、不修改交易狀態。", flush=True)
