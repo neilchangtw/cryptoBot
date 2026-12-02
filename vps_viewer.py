@@ -1819,7 +1819,7 @@ class DataStore:
         return vals
 
     def v96_shadow(self):
-        """V96 雙腿金字塔 SHADOW 唯讀狀態與交易紀錄（不載入 pandas，不影響實盤）。"""
+        """V96 短線＋波段多單 SHADOW 唯讀狀態與交易紀錄（不載入 pandas，不影響實盤）。"""
         env = self._read_env_vars({"V96_SHADOW_ENABLED", "V96_SHADOW_CAPITAL", "V96_SHADOW_NOTIFY"})
         enabled = env.get("V96_SHADOW_ENABLED", "Y").upper() in {"Y", "YES", "TRUE", "1", "ON"}
         env_capital = _number(env.get("V96_SHADOW_CAPITAL"), 1500.0)

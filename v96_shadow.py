@@ -1,8 +1,8 @@
 """V96 獨立前瞻觀察（SHADOW）引擎 — 完全不影響現行實盤下單、倉位或帳本。
 
 規格 100% 對齊 V96（10/10 過關）與 V97（E1～E8 零誤差驗證）：
-  - 短線腿：V14+R+V25-D + Q20W30 低波動擋單 + 3% 固定風險 5x 全倉
-  - 波段多腿：日線 TSMOM 遲滯帶 Ls=(10,20,40,60), enter>=0.75, exit<0.50,
+  - 短線策略：V14+R+V25-D + Q20W30 低波動擋單 + 3% 固定風險 5x 全倉
+  - 波段多單：日線 TSMOM 遲滯帶 Ls=(10,20,40,60), enter>=0.75, exit<0.50,
               w_vol=clip(0.65/rv20, 0.25, 1.60), 平方根次線性複利,
               三層硬止損金字塔（試單 g1=0.28 / -8%安全網；+8%加碼2x地板0%；
               +18%加碼3x地板+8%；Layer 1/2 啟用創高收盤 -12% 動態追蹤止盈）
@@ -263,7 +263,7 @@ def _append_csv(path: str, header: list[str], row: dict):
 
 
 class V96ShadowEngine:
-    """完全獨立的 V96 雙腿前瞻模擬引擎（支援動態調整 V96_SHADOW_CAPITAL 環境變數）。"""
+    """完全獨立的 V96 短線＋波段多單前瞻模擬引擎（支援動態調整 V96_SHADOW_CAPITAL 環境變數）。"""
 
     def __init__(self, state_path: str, trades_csv: str, bars_csv: str, capital: float | None = None):
         self.state_path = state_path
@@ -508,7 +508,7 @@ class V96ShadowEngine:
                 tp["fund"] = float(tp["fund"]) + pay
                 st["wallet"] = float(st["wallet"]) - pay
 
-        # 1. 短線腿出場檢查（沿用現行 strategy.check_exit_long / short，與回測一致）
+        # 1. 短線策略出場檢查（沿用現行 strategy.check_exit_long / short，與回測一致）
         for side in ("L", "S"):
             if side not in st["base_positions"]:
                 continue
@@ -547,7 +547,7 @@ class V96ShadowEngine:
                 rec = self._close_base(side, xp_real, rsn, bar_time_str, c_px)
                 events.append(f"短線 {side} 平倉({rec['exit_reason']}) @ ${rec['exit_price']:.2f} | 淨 {rec['net_usd']:+.2f} USD")
 
-        # 2. 波段多腿盤中硬止損檢查（同根衝突一律先判止損，零上帝視角）
+        # 2. 波段多單盤中硬止損檢查（同根衝突一律先判止損，零上帝視角）
         stopped_this_bar = False
         tp = st["trend_position"]
         if tp is not None and tp.get("stop_px") is not None and bc >= int(tp["stop_armed_bar"]):
@@ -666,7 +666,7 @@ class V96ShadowEngine:
                     tp["stop_px"] = cand
                     tp["stop_is_trail"] = bool(trail_px > floor_px + 1e-9)
 
-        # 5. 短線腿開倉（強制套用 Q20W30 低波動擋單 ＋ 3% 固定風險 5x）
+        # 5. 短線策略開倉（強制套用 Q20W30 低波動擋單 ＋ 3% 固定風險 5x）
         q20_paused = (q20_vol_rank is None) or entry_overlays.is_paused(q20_vol_rank)
         st["last_q20_rank"] = round(float(q20_vol_rank), 2) if q20_vol_rank is not None else None
         st["last_q20_paused"] = bool(q20_paused)
@@ -849,7 +849,7 @@ def format_status_report(paper: bool, html: bool = False, recent_trades: int = 5
         f"  權益：${eq:.2f}（錢包 ${st['wallet']:.2f}｜浮盈 {unr:+.2f}）",
         f"  累計淨利：{net_total:+.2f} USD（{ret_pct:+.2f}%）｜最大回撤：{st['max_mdd_pct']:.2f}%",
         f"  已平倉：{stats['total_trades']} 筆（{stats['wins']}W {stats['losses']}L，勝率 {wr:.1f}%）",
-        f"  分腿淨利：短線 {stats['base_net']:+.2f}（{stats['base_trades']}筆）｜波段 {stats['trend_net']:+.2f}（{stats['trend_trades']}筆）",
+        f"  各策略淨利：短線 {stats['base_net']:+.2f}（{stats['base_trades']}筆）｜波段多 {stats['trend_net']:+.2f}（{stats['trend_trades']}筆）",
         "",
         b("📡 市場與信號狀態"),
         f"  Q20W30 波動排名：{st.get('last_q20_rank') if st.get('last_q20_rank') is not None else 'N/A'}（{'🔴 暫停短線' if st.get('last_q20_paused') else '🟢 允許短線'}）",

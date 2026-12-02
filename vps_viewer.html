@@ -417,7 +417,7 @@
       </section>
     </details>
     <details class="panel panel-fold" id="v96ShadowPanel">
-      <summary><h2>V96 雙腿金字塔（SHADOW）</h2></summary>
+      <summary><h2>V96 短線＋波段多單（SHADOW）</h2></summary>
       <section id="v96ShadowSection" aria-labelledby="v96ShadowTitle">
         <div class="section-head"><h3 id="v96ShadowTitle">V96 前瞻模擬（短線 Q20+3%固定風險 L+S ＋ 波段三層硬止損金字塔）</h3><span id="v96Updated" class="muted"></span></div>
         <div class="edge-grid">
@@ -701,7 +701,7 @@
       const st=p.stats||{},pos=p.positions||[];
       const legRow=(name,pnl,cnt)=>`<div class="edge-item"><span></span><b>${name}</b><strong class="${(Number(pnl)||0)>=0?'text-green':'text-red'}">${money(pnl)}</strong><small>${cnt} 筆</small></div>`;
       const posHtml=pos.length?pos.map(x=>`<div class="edge-item"><span></span><b>${esc(x.label)} ${Number(x.qty).toFixed(3)} ETH</b><strong class="${(Number(x.unrealized)||0)>=0?'text-green':'text-red'}">${money(x.unrealized)}</strong><small>均價 $${Number(x.avg_price).toFixed(2)}｜名目 $${Number(x.notional).toFixed(0)}｜止損 $${Number(x.stop_px).toFixed(2)}（${esc(x.stop_mode)}）${x.next_add?`｜下層 ${esc(x.next_add)}`:''}</small></div>`).join(''):'<div class="edge-sub">目前空手待命中</div>';
-      ledger.innerHTML=`<h3>模擬績效與持倉（${st.total_trades||0} 筆｜勝率 ${st.win_rate==null?'-':`${Number(st.win_rate).toFixed(1)}%`}）</h3>${legRow('短線腿（L+S）',st.base_net,st.base_trades||0)}${legRow('波段多腿（金字塔）',st.trend_net,st.trend_trades||0)}<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line-soft)">${posHtml}</div>`;
+      ledger.innerHTML=`<h3>模擬績效與持倉（${st.total_trades||0} 筆｜勝率 ${st.win_rate==null?'-':`${Number(st.win_rate).toFixed(1)}%`}）</h3>${legRow('短線策略（L+S）',st.base_net,st.base_trades||0)}${legRow('波段多單（金字塔）',st.trend_net,st.trend_trades||0)}<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line-soft)">${posHtml}</div>`;
       const items=p.recent_trades||[];
       recent.innerHTML=`<h3>最近平倉交易（最新 10 筆）</h3>${items.length?items.map(t=>`<div class="edge-item"><span></span><b>${esc(t.leg)}${esc(t.side)}${t.layer&&t.layer!=='-'?` ${esc(t.layer)}`:''}</b><strong class="${(Number(t.net)||0)>=0?'text-green':'text-red'}">${money(t.net)}</strong><small>${esc(t.exit)}｜${t.entry_price!=null?`$${Number(t.entry_price).toFixed(0)}→$${Number(t.exit_price).toFixed(0)}`:''}｜${esc(t.exit_reason)}</small></div>`).join(''):'<div class="signal-empty">還沒有已平倉交易。</div>'}`;
     }
