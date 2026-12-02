@@ -1,6 +1,6 @@
 # 現行實盤資料與策略規格
 
-> 最後同步：2026-10-29。程式真實來源為 `strategy.py`、`executor.py`、`recorder.py` 與 `paths.py`；本文件是給維運與分析使用的現行規格摘要。舊版 V5/V10 的 OR 進場、100U 保證金與多個 S 子策略已退役，不可再據此判讀實盤紀錄。
+> 最後同步：2026-12-02。程式真實來源為 `strategy.py`、`entry_overlays.py`、`executor.py`、`recorder.py` 與 `paths.py`；本文件是給維運與分析使用的現行規格摘要。舊版 V5/V10 的 OR 進場、100U 保證金與多個 S 子策略已退役，不可再據此判讀實盤紀錄。
 
 ## 1. 運行範圍與資金
 
@@ -8,25 +8,26 @@
 |---|---|
 | 商品／時框 | Binance Futures `ETHUSDT` 永續合約、已收盤 1h K 棒 |
 | 模式 | Hedge Mode；Long／Short 各最多一筆，合計最多兩筆 |
-| 線上策略 | **V14+R + V25-D** |
-| 部位大小 | `.env` 的 `MARGIN_PER_TRADE × LEVERAGE`；程式預設為 200U × 20x。VPS 於 2026-10-29 核對並調整為 200U × 20x；實際數值仍須以執行中的 `.env` 為準，不可只由本機文件或回測推定。 |
+| 線上策略 | **V14+R + V25-D**，並於 **2026-12-01** 啟用 V44 進場覆蓋 **`N1`（GK 分組保證金）＋ `Q20W30`（低波動暫停）**（`CT5_ENABLED=N`） |
+| 部位大小 | `.env` 的 `MARGIN_PER_TRADE × LEVERAGE`；VPS 現行實跑 **`200U × 20x`**（搭配 `N1` 依 GK 分組乘數調整新倉保證金）；實際數值仍須以執行中的 `.env` 為準，不可只由本機文件或回測推定。 |
 | 動態美元風控 | Fee、日虧與各方向月虧上限都以 200U 為基準，乘以 `MARGIN_PER_TRADE / 200`；調整保證金無須改程式 |
 | 資料目錄 | Paper 用 `data/`，Live 用 `data_live/`；多實例時由 `INSTANCE_DIR` 隔離資料、日誌與狀態 |
+| 旁路前瞻（SHADOW） | `V96_SHADOW_ENABLED=Y`（2026-12-02 上線，前瞻編號 F1），完全隔離於 `v96_shadow.py` 與 `data_live/v96_shadow_*`，對實盤下單、風控與 `alerts.log` 零影響 |
 
 回測的預設保證金排程是歷史還原用途：200U → 300U（2026-07-03）→ 500U（2026-08-01）→ 200U（2026-10-29）。`run_backtest.py --flat` 才是固定 200U 的研究比較單位；不可把這兩種單位混在一起比較。本次於 10 月月中調降，L 側當月虧損已達新的月虧熔斷線，依既有規則暫停 L 新開倉至 2026-11-01 月度重置；S 側與日虧線未觸發。
 
-### N1＋Q20W30／300U
+### N1＋Q20W30 進場覆蓋（2026-12-01 實盤已啟用）
 
-實戰切換時在對應實例的 `.env` 更新以下四鍵。請保留該實例原有的槓桿、交易模式及其他設定。
+VPS 目前實際運行 **`MARGIN_PER_TRADE=200`**（20x 槓桿），並開啟 `GK_MARGIN_ENABLED=Y`、`Q20W30_ENABLED=Y`、`CT5_ENABLED=N`。若未來上調基準保證金（例如 300U），只需同步修改 `.env` 中的 `MARGIN_PER_TRADE`（其餘三鍵維持如下）：
 
 ```dotenv
-MARGIN_PER_TRADE=300
+MARGIN_PER_TRADE=200   # VPS 現行 200U；上調至 300U 時日虧／月虧線自動等比縮放
 GK_MARGIN_ENABLED=Y
 Q20W30_ENABLED=Y
 CT5_ENABLED=N
 ```
 
-原策略與風控通過後，Q20W30 判斷是否可開新倉，N1 依 GK 分組決定保證金。使用預設 N1 倍率時，低／中／高 GK 的 L 為 180／270／450U，S 為 450／270／180U。日虧上限為 −300U，L／S 月虧上限分別為 −112.50U／−225U。Viewer 以實戰程式回報顯示已載入的設定、該根 K 棒的波動判斷與分組金額。歷史損益保留每筆換算至 200U 的比較選項。
+原策略與風控通過後，Q20W30 判斷是否可開新倉，N1 依 GK 分組決定保證金。使用預設 N1 倍率（`0.6 / 0.9 / 1.5`）時，200U 基準下低／中／高 GK 的 L 為 `120 / 180 / 300U`，S 為 `300 / 180 / 120U`（若為 300U 基準則為 `180 / 270 / 450U` 與 `450 / 270 / 180U`）。日虧與 L／S 月虧上限一律按基礎 `MARGIN_PER_TRADE` 計算（200U 基準為 `-$200 / -$75 / -$150`；300U 基準為 `-$300 / -$112.50 / -$225`）。Viewer 以實戰程式回報顯示已載入的設定、該根 K 棒的波動判斷與分組金額。歷史損益保留每筆換算至 200U 的比較選項。
 
 | 設定 | 啟用後的行為 |
 |---|---|
@@ -148,13 +149,27 @@ V29 CUSUM 在每次**出場**後更新，故是 edge 衰退的人工決策警報
 | `daily_summary.csv` | `recorder.py` | 每日交易數、PnL、勝率、SafeNet／TP／MaxHold 等彙總。 |
 | `eth_state_live.json`（或多實例 state） | `executor.py` | Live 持倉、冷卻、月度／日度計數、V29 健康狀態；不可手動修改。 |
 | `logs/system.log`、`signal.log`、`alerts.log` | 主程式 logging | 系統心跳、gate／進出場、告警；均採輪替。 |
+| `v96_shadow_state.json`、`v96_shadow_trades.csv`、`v96_shadow_bars.csv` | `v96_shadow.py` | V96 短線＋波段多單（SHADOW，前瞻編號 F1）獨立狀態、模擬平倉明細與逐小時紀錄（含三欄逐條進場條件檢查）。完全隔離於實盤狀態與 `alerts.log`。 |
 
 Live 模式讀寫 `data_live/`；Paper 模式讀寫 `data/`。若啟用多實例，每個 `INSTANCE_DIR` 有自己的上述檔案，共用 K 線快取依 `data_feed.py` 的鎖機制處理。
 
-## 8. 維運與研究文件的分工
+## 8. V96 短線＋波段多單（SHADOW，2026-12-02 上線）
 
-- 真實線上策略、風控與部署狀態：本文件、[AGENTS.md](../AGENTS.md)。
-- 完整回測歷史與本輪決策摘要：[backtest_history.md](backtest_history.md)。
+V96 SHADOW 是獨立的前瞻觀察旁路模組（`v96_shadow.py`），**純屬紙上模擬，不下單、不碰實盤倉位與資金、不寫入 `alerts.log`**。
+
+- **環境變數**：`V96_SHADOW_ENABLED=Y`（開關）、`V96_SHADOW_CAPITAL=1500`（模擬本金基準，可隨時修改）、`V96_SHADOW_NOTIFY=N`（是否主動推 Telegram 通知，預設關閉以避免與實盤通知混淆）。
+- **隔離機制（`b41ecb4`）**：
+  - 主循環在原實盤流程完成後，以獨立 `try/except` 旁路呼叫 `v96_shadow.on_bar()`；任何例外只記錄 `INFO`，絕不中斷主循環或污染實盤 `alerts.log`。
+  - 使用專屬 `_SHADOW_LOCK` 與唯讀狀態報告函式，不與 `executor._lock` 競爭。
+  - 自行維護獨立日線抓取（6 秒逾時 × 2 次重試）與隔離歷史快取，不寫入或修改 `data_feed` 模組層狀態。
+- **查看方式**：Telegram `/v96`、終端機 `python check_v96_shadow.py`、Viewer 最下方收疊面板「V96 短線＋波段多單（SHADOW）」（`GET /api/v96shadow`）。
+
+## 9. 維運與研究文件的分工
+
+- 真實線上策略、風控與部署狀態：本文件、[AGENTS.md](../AGENTS.md)（跨 AI 單一真實來源）。
+- 完整跨輪研究台帳（V46～V97，含 F0／F1 前瞻）：[research_results/trial_ledger.md](research_results/trial_ledger.md)。
+- VPS 唯讀 Web Viewer 規格：[vps_viewer.md](vps_viewer.md)。
+- 完整早期回測歷史摘要：[backtest_history.md](backtest_history.md)。
 - 2026-08 診斷的原始結論、敏感度表、2,000 天結果與未來稽核清單：[v34_dialogue_research.md](v34_dialogue_research.md)。
 - V29 警報統計與設計依據：[v29_research.md](v29_research.md)。
 - V31 的 ten-gate 回測可信度與 shadow 升級標準：[v31_research.md](v31_research.md)。

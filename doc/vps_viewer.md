@@ -4,7 +4,7 @@
 
 ## 公開網址
 
-目前 Viewer 以公開網址提供：<https://srv1722575.hstgr.cloud/>（VPS `srv1722575`）。服務本身仍綁
+目前 Viewer 以公開網址提供：<https://neiltrade.duckdns.org>（VPS `srv1722575`；原舊域名 `srv1722575.hstgr.cloud`）。服務本身仍綁
 `127.0.0.1:8765`，對外 HTTPS 由 VPS 上的反向代理轉送，代理設定不在本 repo。
 
 公開網址代表任何知道網址的人都能看到：
@@ -52,6 +52,7 @@
 - **實戰 vs 回測（同期間）**：只在實戰模式顯示，與回測快照在相同日期／方向下比較累積 PnL、
   逐筆吻合數（方向＋進場成交時刻）、吻合交易的成交差與出場原因差異，並列出只出現在單邊的交易
 - **回測模式 MAE／MFE／進場 GK**：由更新器另外輸出的逐筆指標檔補上，回測模式的交易風險圖不再空白
+- **V96 短線＋波段多單（SHADOW，2026-12-02 新增）**：頁面最下方以預設收疊（`<details>`）方式呈現（頂部導覽列提供快捷跳轉），透過唯讀 `GET /api/v96shadow` 讀取 `data_live/v96_shadow_state.json` 與 `v96_shadow_trades.csv`，顯示模擬權益、報酬、MDD、Q20W30 排名、短線策略（L+S）與波段多單（金字塔）各自績效與持倉、最近 10 筆模擬平倉，以及**三欄逐條進場條件檢查**（短線做多／短線做空／波段多單，明確列出「還缺什麼條件所以沒進場」）。純唯讀顯示，不影響實盤。
 
 實戰模式優先讀取 Binance Futures 公開端點；網路失敗時退回本機快取。回測模式優先讀取
 `data/ETHUSDT_1h_latest730d.csv`，讓圖表可與回測使用的 K 線期間對齊。公開 K 線不需要 API key。
@@ -169,6 +170,7 @@ curl -fsS 'http://127.0.0.1:8765/api/analysis?source=live&days=30&side=ALL' | he
 curl -fsS 'http://127.0.0.1:8765/api/analysis?source=backtest&days=30&side=ALL' | head -c 500
 curl -fsS 'http://127.0.0.1:8765/api/analysis?source=live&days=90&side=ALL&basis=200u' | head -c 500
 curl -fsS 'http://127.0.0.1:8765/api/edge?source=live' | head -c 500
+curl -fsS 'http://127.0.0.1:8765/api/v96shadow' | head -c 500
 curl -i -X POST http://127.0.0.1:8765/api/data
 systemctl is-active cryptobot
 ```

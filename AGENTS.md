@@ -1,7 +1,43 @@
 # CryptoBot
 
 ETH 1h Garman-Klass Compression-Breakout 自動交易機器人（Binance Futures）。
-雙策略 L+S，Binance Hedge Mode（雙向持倉），Paper/Live 模式切換。
+雙向策略 L+S，Binance Hedge Mode（雙向持倉），Paper/Live 模式切換。
+
+> **跨 AI 單一真實來源（SSOT）**：本文件（`AGENTS.md`）是所有 AI 助理（Antigravity、Claude Code、Codex、Cursor 等）初次讀取本專案時的統一入口。`CLAUDE.md` 僅為指向本文件的精簡索引，避免雙份同步漂移。
+
+---
+
+## AI 快速導讀（2026-12-02 同步，初次讀取必看）
+
+### 1. 目前實盤狀態（VPS `srv1722575`，不可擅自修改）
+
+- **運行模式**：**LIVE 正式盤**（`PAPER_TRADING=false`、`BINANCE_TESTNET=false`），systemd 服務 `cryptobot.service`，資料寫入 `data_live/`、狀態檔 `eth_state_live.json`。
+- **線上策略**：**V14+R + V25-D**，並於 **2026-12-01** 正式啟用 V44 進場覆蓋：**`N1`（GK 分組保證金）＋ `Q20W30`（低波動暫停）**，`CT5_ENABLED=N`。
+- **現行資金設定**：VPS `.env` 實跑 **`MARGIN_PER_TRADE=200`** × **`LEVERAGE=20`**（名目 $4,000 基準，動態風控：日虧 -$200、L 月虧 -$75、S 月虧 -$150；實際數值一律以 VPS `.env` 為準）。
+- **唯讀 Web Viewer**：公開網址 <https://neiltrade.duckdns.org>（VPS systemd 服務 `cryptoviewer.service`，監聽 `127.0.0.1:8765`，純唯讀、不載入 `.env`、不下單）。
+
+### 2. 現行前瞻觀察（SHADOW，對實盤零影響）
+
+- **F0（2026-10-31 起）**：V44 三合一 shadow（滾動 N1＋CT5＋Q20W30），於 Viewer 顯示，評估至滿 30 筆或 2027-04-30。
+- **F1（2026-12-02 起）**：**V96 短線＋波段多單（SHADOW）**，由獨立模組 `v96_shadow.py` 在主循環每小時收盤後以 `try/except` 旁路執行（已於 `b41ecb4` 完成安全隔離：不寫 `alerts.log`、獨立 `_SHADOW_LOCK`、不碰 `data_feed` 快取與 `executor` 狀態）。
+  - VPS `.env`：`V96_SHADOW_ENABLED=Y`、`V96_SHADOW_CAPITAL=1500`、`V96_SHADOW_NOTIFY=N`
+  - 獨立輸出：`data_live/v96_shadow_state.json`、`v96_shadow_trades.csv`、`v96_shadow_bars.csv`
+  - 查看入口：Telegram `/v96`、終端機 `python check_v96_shadow.py`、Viewer 最下方收疊區「V96 短線＋波段多單（SHADOW）」（`/api/v96shadow`，含三欄逐條進場條件檢查）。
+
+### 3. 最新研究進度（截至 V97；下一新研究由 **V98** 起編）
+
+- 完整跨輪台帳（V46～V97，T001～T127）見 **[doc/research_results/trial_ledger.md](doc/research_results/trial_ledger.md)** 與 **[trial_ledger.csv](doc/research_results/trial_ledger.csv)**。
+- **近期關鍵里程碑**：
+  - **V92（T122，PASS 9/9）**＋**V93（T123，E1～E8 8/8 PASS + E9）**：短線（Q20W30＋3%固定風險）搭配日線 TSMOM 遲滯帶＋波動目標化＋平方根複利波段多單，全期淨利 +$6,588、MDD 20.5%。
+  - **V96（T126，PASS 10/10）**＋**V97（T127，E1～E8 8/8 PASS + E9 分鐘級稽核）**：波段多單升級為**三層硬止損金字塔**（Layer 0 `-8%` 盤中安全網、T1 `+8%` 加倉移保本、T2 `+18%` 加倉鎖 `+8%`＋`12%` 峰值追蹤止損），6 年全正、淨利 **+$11,841**、MDD **26.1%**、Calmar **453.7**、盈虧比 **8.33**。目前已於 2026-12-02 啟動 F1 SHADOW 前瞻觀察（1 個月），**尚未切換實盤**。
+
+### 4. 所有 AI 必須遵守的硬規則
+
+1. **繁體中文**：所有對話回覆、研究文件、Git commit 訊息、push 摘要與 PR 一律使用**繁體中文**。
+2. **禁止擅改實盤**：未經使用者明確同意，禁止修改線上交易邏輯（`strategy.py`、`executor.py`、`binance_trade.py`、`main_eth.py`）或變更 VPS `.env`。
+3. **禁用特定術語**：對使用者說明、文件與 UI **一律不使用「雙腿／長腿／短腿／分腿／多單腿」等「腿」字詞彙**；請改稱**「短線策略（L+S）」**與**「波段多單（金字塔）」**（僅歷史舊研究檔原文保留原樣）。
+4. **研究紀律**：新研究須從 `V98` 起編，先寫預登記計畫並 push 後再執行；完成後同步補記 `doc/research_results/trial_ledger.md` 與 `trial_ledger.csv`。
+5. **本機環境**：Windows 本機 Python 在 `.venv/`（不在系統 PATH），指令須透過 `.venv\Scripts\python` 或先 `call .venv\Scripts\activate`。
 
 ---
 
@@ -11,9 +47,10 @@ ETH 1h Garman-Klass Compression-Breakout 自動交易機器人（Binance Futures
 
 ```bash
 ssh cryptobot@187.127.108.237
-cd ~/cryptoBot && git pull && sudo systemctl restart cryptobot   # 更新
-journalctl -u cryptobot -f                                       # 看日誌
-# 日常查看用 Telegram（/help）或終端機 analyze.py / check_signal.py
+cd ~/cryptoBot && git pull && sudo systemctl restart cryptobot     # 更新交易機器人
+cd ~/cryptoBot && git pull && sudo systemctl restart cryptoviewer  # 更新唯讀 Viewer（不影響實盤）
+journalctl -u cryptobot -f                                         # 看日誌
+# 日常查看：Viewer (https://neiltrade.duckdns.org)、Telegram (/help, /v96) 或終端機 analyze.py / check_signal.py / check_v96_shadow.py
 ```
 
 **本機（Windows，開發／回測用）**：舊儀表板和 Windows 啟動腳本已封存於
@@ -31,9 +68,14 @@ journalctl -u cryptobot -f                                       # 看日誌
 
 | 文件 | 內容 |
 |------|------|
-| [doc/live_data_spec.md](doc/live_data_spec.md) | 現行實盤資料／策略規格、資料欄位與維運語意（V14+R+V25-D） |
+| [doc/live_data_spec.md](doc/live_data_spec.md) | 現行實盤資料／策略規格、資料欄位與維運語意（V14+R+V25-D＋N1＋Q20W30＋V96 SHADOW） |
+| [doc/vps_viewer.md](doc/vps_viewer.md) | VPS 唯讀 Web Viewer（`https://neiltrade.duckdns.org`）架構、API、回測快照與 V96 SHADOW 介面 |
+| [doc/research_results/trial_ledger.md](doc/research_results/trial_ledger.md) | **V46～V97 跨輪試驗台帳**（T001～T127，含前瞻試驗 F0／F1 與 [trial_ledger.csv](doc/research_results/trial_ledger.csv)） |
+| [doc/research_results/v96/v96_report.md](doc/research_results/v96/v96_report.md) | **V96 短線＋波段多單（金字塔）10/10 PASS 報告**（淨利 +$11,841、MDD 26.1%、Calmar 453.7；中文明細見 [v96_all_trades_detail.md](doc/research_results/v96/v96_all_trades_detail.md)） |
+| [doc/research_results/v97/v97_report.md](doc/research_results/v97/v97_report.md) | **V97 逐事件執行一致性（E1～E8 8/8 PASS）＋分鐘級成交延遲稽核（E9）** |
+| [doc/research_results/v92/v92_results.md](doc/research_results/v92/v92_results.md) | V92 短線＋波段多單（日線 TSMOM＋平方根複利）9/9 PASS 報告（執行稽核見 [v93_results.md](doc/research_results/v93/v93_results.md)） |
 | [archive/README.md](archive/README.md) | 已封存的本機回測輸出與舊 Windows 儀表板說明 |
-| **AGENTS.md**（本文件） | 專案總覽、架構、策略規格、目錄結構 |
+| **AGENTS.md**（本文件） | 跨 AI 單一真實來源：專案總覽、現行實盤與 SHADOW 狀態、架構、策略規格、目錄結構 |
 | [doc/backtest_history.md](doc/backtest_history.md) | 所有回測結果完整記錄（含 R10 Fix 16 輪 + GK 研究 + 稽核） |
 | [doc/dual_strategy_research.md](doc/dual_strategy_research.md) | 雙策略 L+S 研究過程 |
 | [doc/v9_research.md](doc/v9_research.md) | V9 $1K 帳戶最佳可行策略研究（4 輪、2400+ 配置、3 組 8/8 PASS） |
@@ -91,6 +133,7 @@ cryptoBot/
 │  ── 核心模組 ──
 ├── main_eth.py            # 入口：單執行緒主循環，每小時整點 +10s 喚醒
 ├── strategy.py            # 純指標計算 + 信號判斷（無副作用，不碰 API）
+├── entry_overlays.py      # V44 進場覆蓋純計算（N1 GK 分組保證金、Q20W30 低波動暫停、CT5 逆勢減碼）
 ├── executor.py            # Paper/Live 執行引擎 + 狀態持久化 + Hedge Mode 倉位管理
 ├── data_feed.py           # Binance Futures 公開 API 抓 1h K 線（不需 API key）
 ├── binance_trade.py       # Binance API 下單模組（Hedge Mode, Algo Order SL）
@@ -100,6 +143,19 @@ cryptoBot/
 │                          # 所有顯示層（analyze/check_health/run_backtest/Telegram）統一取詞，改字只改這一處
 ├── paths.py               # 多實例路徑解析：INSTANCE_DIR 分流 data/logs/state（多人使用）
 │                          # 未設 INSTANCE_DIR 則沿用程式目錄（單人 = 原行為，向後相容）
+│
+│  ── 前瞻模擬（SHADOW，與實盤完全隔離）──
+├── v96_shadow.py          # V96 短線＋波段多單（金字塔）純模擬前瞻引擎（F1，旁路執行、不寫 alerts.log、不碰實盤狀態）
+├── check_v96_shadow.py    # 終端機檢視 V96 SHADOW 狀態與最近交易（等同 Telegram /v96）
+│
+│  ── 唯讀 Web Viewer（獨立服務 cryptoviewer.service）──
+├── vps_viewer.py          # VPS 唯讀 HTTP 服務（127.0.0.1:8765，含 /api/data /api/analysis /api/edge /api/v96shadow）
+├── vps_viewer.html        # Viewer 前端單頁應用（含實盤/回測對照、策略健康度、V44 與 V96 SHADOW 收疊面板）
+├── refresh_viewer_backtest.py # 每小時更新 Viewer 回測快照與逐筆指標檔（獨立 systemd timer）
+├── viewer_gk_margin.py    # Viewer 輔助：N1 GK 分組保證金對照
+├── viewer_lowvol_shadow.py# Viewer 輔助：Q20W30 低波動暫停對照
+├── viewer_stack_shadow.py # Viewer 輔助：V44 三合一 shadow（F0）對照
+├── live_replay.py         # 實盤／回測重播對帳輔助工具
 │
 │  ── 診斷工具 ──
 ├── check_health.py        # 策略健康報告（8 項指標，中文(英文)輸出：月交易量/安全網率/勝率/PF/回撤...）
@@ -124,20 +180,21 @@ cryptoBot/
 │   └── README.md          # 封存內容、替代流程與還原條件
 │
 │  ── 狀態與設定 ──
-├── .env                   # 環境變數（API key, Telegram token, PAPER_TRADING 開關）
+├── .env                   # 環境變數（API key, Telegram token, PAPER_TRADING, 進場覆蓋與 SHADOW 開關）
 ├── eth_state.json         # Paper 模式持倉狀態（系統自動維護，勿手動修改）
-├── eth_state_live.json    # Live 模式持倉狀態（未來正式盤用）
+├── eth_state_live.json    # LIVE 正式盤持倉狀態（系統自動維護，勿手動修改）
 ├── monitor_state.json     # 監控狀態（目前未使用）
 ├── trade_journal.db       # SQLite 交易日誌（目前未使用）
 │
 │  ── 資料目錄 ──
-├── data/                  # Paper 模式資料（詳見下方）
-├── data_live/             # Live 模式資料（未來正式盤用，結構同 data/）
+├── data/                  # Paper 模式資料與離線回測 K 線快取（詳見下方）
+├── data_live/             # LIVE 正式盤資料（現行實盤使用，結構同 data/，另含 v96_shadow_* 獨立檔）
 ├── logs/                  # 日誌檔
-├── doc/                   # 文件
+├── doc/                   # 文件（含 doc/research_results/v42~v97 與 trial_ledger）
+├── tests/                 # 單元與隔離回歸測試
 │
 │  ── 回測研究 ──
-├── backtest/research/     # 330+ 支回測研究腳本（歷史研究用，不影響運行）
+├── backtest/research/     # 歷代研究與稽核腳本（含 v42～v97，不影響實盤運行）
 │
 │  ── 其他 ──
 ├── .venv/                 # Python 虛擬環境（Python 3.11）
@@ -176,13 +233,24 @@ cryptoBot/
 
 ## 目前狀態
 
+### ✅ 2026-12-02 V96 短線＋波段多單（SHADOW）上線與 Viewer 整合（已部署）
+
+- 在不改動任何實盤策略、下單與風控的前提下，部署獨立前瞻模擬模組 `v96_shadow.py`（前瞻編號 **F1**，預計觀察 1 個月至 2027-01-02）。
+- 安全隔離（`b41ecb4`）：所有異常均只寫 `INFO` 日誌不污染實盤 `alerts.log`；使用獨立 `_SHADOW_LOCK` 與唯讀狀態摘要；獨立抓取日線與維護隔離歷史，完全不觸碰 `data_feed` 快取與 `executor` 狀態。
+- VPS `.env` 已啟用 `V96_SHADOW_ENABLED=Y`、`V96_SHADOW_CAPITAL=1500`、`V96_SHADOW_NOTIFY=N`；可透過 Telegram `/v96`、終端機 `check_v96_shadow.py`、以及 Viewer 最下方收疊面板「V96 短線＋波段多單（SHADOW）」（`/api/v96shadow`，含短線做多／短線做空／波段多單三欄逐條進場條件檢查）檢視。
+
+### ✅ 2026-12-01 實盤啟用 V44 進場覆蓋 N1＋Q20W30（已套用）
+
+- 實盤正式啟用 `GK_MARGIN_ENABLED=Y`（N1 GK 分組保證金）與 `Q20W30_ENABLED=Y`（低波動暫停），`CT5_ENABLED=N`（關閉）；基礎保證金維持 `MARGIN_PER_TRADE=200` × `LEVERAGE=20`。
+- 啟動日誌已確認 `V44 進場覆蓋：CT5=False、Q20W30=True`，原策略 V14+R+V25-D 進出場規則與動態風控照舊運作。
+
 ### ✅ 2026-10-29 實盤保證金下調（已套用）
 
 - VPS `.env` 的 `MARGIN_PER_TRADE` 已由 500U 調為 200U；20x 槓桿不變，單筆名目由 $10,000 降為 $4,000。當時 Binance 與機器人狀態均確認無持倉後才套用，systemd 服務已重新載入設定。
 - 200U 動態風控線：日虧 -$200、L 月虧 -$75、S 月虧 -$150。這次在 10 月月中下調，L 側當月損益已超過新的月虧上限，因此依既有熔斷暫停 L 新開倉至 2026-11-01 月度重置；S 側及日虧線未觸發。
 - 回測 `MARGIN_SCHEDULE` 已同步加入 2026-10-29 起 200U；`doc/live_data_spec.md` 記錄目前規格及月中熔斷影響。
 
-### ⏳ 2026-07-23~30 更新（待部署）
+### ✅ 2026-07-23~30 更新（已完成部署）
 
 - `df082d6`：Telegram 群組平倉通知隱藏美元 PnL、只顯示百分比；私聊保留美元；開倉與虧損標題各 5 句隨機文案。
 - `7c88dee`：V31 MaxHold 稽核、596 組完整結果與研究文件；結論為 **NO PROMOTION**，線上策略不變。
@@ -266,9 +334,10 @@ cryptoBot/
 - `.venv` 為研究補裝了 numpy / pandas / scikit-learn / python-dotenv（非機器人依賴）
 - `data/` 已抓 ETH+BTC 1h 730 天快取（2024-07-02 ~ 2026-07-02）
 
-- **策略版本**：**V14+R + V25-D**（兩者皆已部署上線）
+- **策略版本**：**V14+R + V25-D + N1 + Q20W30**（`CT5=False`，皆已部署上線；另旁路運行 V96 SHADOW 前瞻模擬）
   - V14+R Path R 斜率 gate 部署 commit `3ff1e82` / `74cdd22`（2026-04-22 23:06）
   - V25-D Regime-conditional exits 部署 commit `971d934`（2026-04-23 11:54）
+  - V44 進場覆蓋 N1＋Q20W30 於 2026-12-01 啟用；V96 SHADOW 於 2026-12-02 啟用（純模擬，不影響實盤）
 - **V14 稽核狀態（2026-04-21）**：G4 參數鄰域 20/20 PASS、G7 WF 5/6、G9 移除最佳月全正 — **參數穩健**；但 **G8 時序翻轉 FAIL**（反轉 OHLCV 後 $-4,627）→ V14 是 **regime-dependent**，依賴 ETH 多頭 drift + 壓縮突破結構，非 risk-neutral alpha。詳見 [doc/v22_research.md](doc/v22_research.md) V14 自稽核章節。
 - **V23 overlay 研究結果（2026-04-22）**：Path R 非對稱 per-side SMA200 斜率 gate 通過 12/13 gates（G5 cascade 97th percentile、G7 WF 4/6、G8 時序翻轉改善 +$438），V14+R 參數 TH_UP=0.045 / TH_SIDE=0.010，2 年回測 PnL +$380 / MDD -$54 / Sharpe +0.91 / Worst30d -$197
 - **V23 G6 驗證（2026-04-22）**：獨立驗證 V14 baseline G6 兩方向全 FAIL（Fwd -113.8% / Bwd +53.2%），V14+R 只 Fwd FAIL（-94.4%）且 Bwd 由 FAIL 轉 PASS（+48.6%）；overlay 貢獻 IS/OOS 同向（+$258 / +$121）但衰退率 52.9% 邊緣 → 情境 A 成立，V14+R 可部署但對 +$380 改善量級須降級信心至 +$120~$380 區間
@@ -278,8 +347,8 @@ cryptoBot/
 - **帳戶**：餘額本次未核對 / **200U 保證金 / 20x / $4,000 名目**（2026-10-29 由 500U 下調；
   2026-08-01 至 2026-10-28 為 500U；動態風控：日虧 -200 / L 月虧 -75 / S 月虧 -150；
   策略研究基準為 200U/$4,000）
-- **演進**：GK v1.1 → v6 L+S → V10 → V11-E → V13 → V14 → **V14+R → V14+R+V25-D（線上）**
-- **舊 Dashboard**：FastAPI + TradingView LW Charts + PyWebView 原生視窗（**已封存，改用終端機 + Telegram**）
+- **演進**：GK v1.1 → v6 L+S → V10 → V11-E → V13 → V14 → V14+R → V14+R+V25-D → **V14+R+V25-D + N1 + Q20W30（線上）**（旁路前瞻：V96 SHADOW）
+- **監控與視覺化**：唯讀 Web Viewer <https://neiltrade.duckdns.org>（`cryptoviewer.service`）＋ Telegram ＋ 終端機工具；舊 Windows Dashboard 已封存於 `archive/legacy_dashboard/`
 - **顯示慣例**：所有終端機/Telegram 輸出的出場原因、進場趨勢、方向一律「中文 (英文)」格式，統一由 `labels.py` 產生（如 `止盈 (TP)`、`偏多 (MILD_UP)`）；交易列表時間顯示為**實際成交時刻**（K 棒收盤 = 開盤+1h，對齊幣安後台）
 - **每小時心跳**：標題顯示累計運轉天數；有持倉時額外顯示該倉的出場條件（止盈/安全網價位、最長持倉剩餘、浮盈回吐狀態）；固定顯示「💚 策略健康度 xx%」（V29 Edge 衰退警報，出場時更新，黃/紅燈轉換另發告警）；自檢正常時收斂一行「✅ 正常（無告警・資料新鮮・倉位同步・停損掛單在）」，異常才逐項展開（LIVE 每小時各一次唯讀 API 驗證倉位同步與 SafeNet 掛單存在）
 - **回測成交假設**：`run_backtest.py` 預設「貼近實盤」（TP/BE 用市價收盤成交，非理論價；SafeNet 維持真實 stop），並在既有 FEE 外每筆額外扣 **$5 執行成本緩衝**；該成本會納入日虧、月虧與連虧冷卻。`--extra-cost 0` 可還原原始回測，`--ideal` 可切回理論價對照、`--slip` 加滑價壓測；引擎 `simulate_v14_detailed(realistic=,slip_bps=,extra_cost=)`，研究腳本預設仍為 0
@@ -585,10 +654,15 @@ TELEGRAM_GROUP_NOTIFICATIONS=Y  # Y=群組主動通知開；N=關（群組手動
 TELEGRAM_ADMIN_IDS=         # 選填：控制類指令（/pause /resume /cleanup）白名單 user id；
                             # 不設=授權聊天室內任何人可用全部指令；群組使用強烈建議設定
 MARGIN_PER_TRADE=200        # 每筆保證金（預設 200；調整此值 = 人肉複利的唯一旋鈕）
-GK_MARGIN_ENABLED=N         # Y=依進場 GK 分組配保證金（V44 第 6 輪）；未設=關，行為同舊版
+GK_MARGIN_ENABLED=N         # Y=依進場 GK 分組配保證金（N1，VPS 實盤已開 Y）；未設=關
 GK_MARGIN_MULT_L=0.6,0.9,1.5  # 選填：L 由低到高三組 GK 的倍數（切點 7.77／17.2，strategy.GK_MARGIN_CUTS）
 GK_MARGIN_MULT_S=1.5,0.9,0.6  # 選填：S 由低到高三組 GK 的倍數（切點 11.1／24.2）
+Q20W30_ENABLED=N            # Y=低波動暫停新倉（VPS 實盤已開 Y）；未設=關
+CT5_ENABLED=N               # Y=逆勢單減半保證金（VPS 實盤目前為 N）；未設=關
 LEVERAGE=20                 # 槓桿倍數（預設 20）
+V96_SHADOW_ENABLED=N        # Y=開啟 V96 短線＋波段多單純模擬前瞻（VPS 已開 Y，對實盤零影響）
+V96_SHADOW_CAPITAL=1500     # V96 SHADOW 模擬本金基準（預設 1500，可隨時調整）
+V96_SHADOW_NOTIFY=N         # Y=模擬進出主動推 Telegram（建議 N，避免與實盤通知混淆）
 ```
 
 > **動態風控（2026-07-02 起）**：FEE、日虧、L/S 月虧熔斷線全部以「200U 保證金」為基準
@@ -613,6 +687,7 @@ python analyze.py 30            # 收益分析（最近 30 天）
 python analyze.py -t            # 對齊好讀的交易列表（=/trades，最近 20 筆）
 python analyze.py -t 50 --live  # 交易列表近 50 筆，強制讀 data_live/
 python check_signal.py          # 即時開單條件（=/signal）L/S 每個 gate ✅/❌ + 可開單時段
+python check_v96_shadow.py      # 檢視 V96 短線＋波段多單 SHADOW 即時模擬狀態（=/v96）
 # analyze.py / run_backtest.py 輸出尾端自動附「策略證偽檢查」四項 HP%（edge_falsify.py）：
 # ① Edge 強度（AMH 衰減）② 實盤貼合（vs 回測引擎逐筆比對，需 K 線快取覆蓋窗口，
 #   過舊會提示 --refresh）③ 突破延續（TP:(TP+MH) vs 基準，regime 改變偵測）④ 尾部風險
@@ -655,6 +730,7 @@ python fetch_backtest_data.py   # Binance 公開端點分頁抓 ETH+BTC 1h 730 �
 | `/trades` | 最近 5 筆交易 |
 | `/alerts`（`/warn`） | 今日告警日誌 |
 | `/cb` | 風控熔斷狀態 + **策略健康度**（V29） |
+| `/v96` | V96 短線＋波段多單（SHADOW）即時模擬狀態、持倉與最近成交（唯讀、不碰實盤） |
 | `/pause` / `/resume` | 暫停 / 恢復開新倉（**管理員限定**，見 TELEGRAM_ADMIN_IDS） |
 | `/cleanup`（`/clean`） | 清理孤兒倉位（**管理員限定**） |
 | `/help` | 顯示指令列表（分查詢/控制兩組） |
