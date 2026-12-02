@@ -288,8 +288,75 @@
     .chart-legend-inline i { display:inline-block; width:14px; height:0; margin-right:5px; border-top:2px solid var(--blue); vertical-align:middle; }
     .chart-legend-inline i.dash { border-top-style:dashed; } .chart-legend-inline i.green { border-color:var(--green); } .chart-legend-inline i.red { border-color:var(--red); } .chart-legend-inline i.orange { border-color:var(--orange); } .chart-legend-inline i.muted { border-color:var(--muted); }
     #edgeHealth { scroll-margin-top:72px; }
+    /* 2026-12 UI/UX 全面升級：桌面精簡＋iPhone 17 單手友善 */
+    .brand-block { display:flex; align-items:center; gap:10px; flex-wrap:wrap; min-width:0; }
+    .brand-title { font-size:clamp(18px,1.7vw,22px); font-weight:700; letter-spacing:-.025em; color:var(--text); }
+    .mode-badge { display:inline-flex; align-items:center; gap:6px; padding:3px 9px; border-radius:999px; font-size:11px; font-weight:600; letter-spacing:.02em; border:1px solid var(--line); background:var(--surface); color:var(--muted); white-space:nowrap; }
+    .mode-badge::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--green); box-shadow:0 0 0 3px var(--green-wash); }
+    .mode-badge.is-live { color:var(--green-strong); border-color:rgba(99,209,171,.38); background:var(--green-wash); }
+    .mode-badge.is-backtest { color:var(--orange-strong); border-color:rgba(233,189,116,.4); background:var(--orange-wash); }
+    .mode-badge.is-backtest::before { background:var(--orange); box-shadow:0 0 0 3px var(--orange-wash); }
+    .mobile-quickbar { display:none; }
+    .quick-days { display:inline-flex; align-items:center; gap:3px; padding:3px; border-radius:9px; background:var(--surface); border:1px solid var(--line-soft); }
+    .quick-days button { min-height:34px; padding:4px 9px; border:0; border-radius:6px; background:transparent; color:var(--muted); font-size:12px; font-weight:550; }
+    .quick-days button:hover { color:var(--text); background:var(--surface-raised); }
+    .quick-days button.is-active { background:var(--surface-raised); color:var(--text); box-shadow:inset 0 0 0 1px var(--line-strong); }
+    .toolbar #days { display:none; }
+    .toolbar:not(.show-custom-date) .date-range-control { display:none; }
+    .toolbar .toolbar-meta { margin-left:auto; display:inline-flex; align-items:center; gap:8px; font-size:12px; }
+    .panel-fold > summary { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; list-style:none; }
+    .panel-fold > summary::-webkit-details-marker { display:none; }
+    .fold-title { display:inline-flex; align-items:center; gap:8px; min-width:0; }
+    .fold-title::before { content:"▸"; color:var(--muted); font-size:13px; transition:transform .16s ease; display:inline-block; }
+    .panel-fold[open] > summary .fold-title::before { transform:rotate(90deg); }
+    .fold-pills { display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap; }
+    .fold-pill { display:inline-flex; align-items:center; gap:5px; padding:3px 9px; border-radius:999px; font-size:11px; font-weight:550; font-variant-numeric:tabular-nums; background:var(--surface); border:1px solid var(--line-soft); color:var(--muted); white-space:nowrap; }
+    .fold-pill.is-green { color:var(--green-strong); border-color:rgba(99,209,171,.35); background:var(--green-wash); }
+    .fold-pill.is-yellow { color:var(--orange-strong); border-color:rgba(233,189,116,.38); background:var(--orange-wash); }
+    .fold-pill.is-red { color:var(--red); border-color:rgba(250,120,131,.4); background:var(--red-wash); }
+    .analysis-tabs { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-top:10px; padding-bottom:10px; border-bottom:1px solid var(--line-soft); }
+    .analysis-tab { min-height:36px; padding:6px 13px; border-radius:999px; border:1px solid var(--line-soft); background:var(--surface); color:var(--muted); font-size:12px; font-weight:550; }
+    .analysis-tab.is-active { background:var(--surface-raised); color:var(--text); border-color:var(--blue); }
+    .analysis-card[data-tab-hidden="true"] { display:none !important; }
+    .v96-kv { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 12px; margin-top:10px; padding-top:10px; border-top:1px solid var(--line-soft); }
+    .v96-kv-item { display:flex; flex-direction:column; gap:1px; min-width:0; }
+    .v96-kv-item span { font-size:11px; color:var(--muted); }
+    .v96-kv-item b { font-size:12.5px; font-weight:600; color:var(--text); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+    .trades-mobile { display:none; }
+    .trade-mcard { display:grid; gap:6px; padding:11px 12px; border-radius:10px; border:1px solid var(--line-soft); background:var(--surface); cursor:pointer; }
+    .trade-mcard:active { background:var(--hover); }
+    .trade-mcard-top { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    .trade-mcard-left { display:flex; align-items:center; gap:6px; min-width:0; flex-wrap:wrap; }
+    .trade-side-tag { display:inline-flex; align-items:center; padding:2px 7px; border-radius:6px; font-size:11px; font-weight:650; }
+    .trade-side-tag.is-l { background:var(--green-wash); color:var(--green-strong); }
+    .trade-side-tag.is-s { background:var(--orange-wash); color:var(--orange-strong); }
+    .trade-mcard-pnl { font-size:15px; font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; }
+    .trade-mcard-meta { display:flex; flex-wrap:wrap; gap:4px 10px; font-size:11px; color:var(--muted); font-variant-numeric:tabular-nums; }
+    .section-nav a.is-active { color:var(--text); border-color:var(--blue); background:var(--surface-raised); }
+    #gkMargin, #edgeHealth, #liveStatus, #marketChart, #recentTrades, #analysis, #strategyResearch, #v96ShadowPanel { scroll-margin-top:68px; margin-top:14px; }
+    #edgeHealth { margin-top:0; }
     @media (max-width:1100px) { .edge-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .edge-grid .edge-months { grid-column:1/-1; } }
     @media (max-width:640px) { .edge-grid { grid-template-columns:1fr; } .edge-grid .edge-months { grid-column:auto; } .analysis-card.wide canvas.compact-chart { height:220px; } }
+    @media (max-width:600px) {
+      .brand-block { justify-content:space-between; width:100%; }
+      .mobile-quickbar { display:flex; align-items:center; gap:6px; margin-top:10px; }
+      .mobile-quickbar-summary { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:8px 10px; border-radius:9px; background:var(--toolbar-bg); border:1px solid var(--line-soft); font-size:12px; color:var(--muted); }
+      .mobile-quickbar button { flex:none; min-height:40px; padding:6px 11px; font-size:12px; font-weight:600; }
+      .toolbar { display:none; }
+      .toolbar.is-open { display:grid; }
+      .toolbar .quick-days { grid-column:1/-1; justify-content:space-between; }
+      .toolbar .quick-days button { flex:1 1 0; padding:4px 2px; font-size:11px; min-height:38px; }
+      .toolbar .toolbar-meta { grid-column:1/-1; margin-left:0; justify-content:space-between; }
+      main { padding-bottom:max(38px, calc(20px + env(safe-area-inset-bottom))); }
+      #recentTrades .table-wrap { display:none; }
+      .trades-mobile { display:grid; gap:8px; max-height:480px; overflow-y:auto; padding-right:2px; }
+      .gate-row { grid-template-columns:1em minmax(7.2em,max-content) minmax(0,1fr); gap:5px; font-size:11px; }
+      .v96-kv { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 10px; }
+      .fold-pills { width:100%; }
+      .analysis-tabs { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; }
+      .analysis-tabs::-webkit-scrollbar { display:none; }
+      .analysis-tab { flex:none; min-height:40px; }
+    }
     @media (max-width:420px) { .month-chips { grid-template-columns:repeat(3,minmax(0,1fr)); } }
   </style>
 </head>
@@ -297,29 +364,47 @@
   <header>
     <div class="header-shell">
     <div class="header-topline">
-    <h1 id="pageTitle">樣本還在長，先看行情</h1>
-    <div id="marketPriceCard" class="market-price" role="group" aria-label="ETHUSDT 即時價格，Binance USDⓈ-M Futures 最新成交價">
-      <span class="market-price-label">ETHUSDT 即時成交價 · Binance Futures</span>
-      <strong id="marketPrice" class="market-price-value">讀取中…</strong>
-      <span class="market-price-meta"><span id="marketPriceDot" class="market-price-dot" aria-hidden="true"></span><span id="marketPriceTime">連線中…</span></span>
+      <div class="brand-block">
+        <span class="brand-title">CryptoBot ETH 1h</span>
+        <span id="modeBadge" class="mode-badge is-live">LIVE 實盤</span>
+        <h1 id="pageTitle">樣本還在長，先看行情</h1>
+      </div>
+      <div id="marketPriceCard" class="market-price" role="group" aria-label="ETHUSDT 即時價格，Binance USDⓈ-M Futures 最新成交價">
+        <span class="market-price-label">ETHUSDT 即時成交價 · Binance Futures</span>
+        <strong id="marketPrice" class="market-price-value">讀取中…</strong>
+        <span class="market-price-meta"><span id="marketPriceDot" class="market-price-dot" aria-hidden="true"></span><span id="marketPriceTime">連線中…</span></span>
+      </div>
     </div>
+    <div class="mobile-quickbar" aria-label="手機快捷篩選列">
+      <div id="mobileFilterSummary" class="mobile-quickbar-summary">實戰 · 30天 · 全部方向</div>
+      <button id="mobileFilterToggle" type="button" aria-expanded="false" aria-controls="mainToolbar">篩選 ▾</button>
+      <button id="mobileRefresh" type="button">重整</button>
     </div>
-    <div class="toolbar">
+    <div class="toolbar" id="mainToolbar">
       <select id="source" aria-label="資料來源"><option value="live">實戰</option><option value="backtest">回測</option></select>
+      <div class="quick-days" id="quickDays" role="group" aria-label="快速日期範圍">
+        <button type="button" data-days="7">7D</button>
+        <button type="button" data-days="30" class="is-active">30D</button>
+        <button type="button" data-days="90">90D</button>
+        <button type="button" data-days="180">半年</button>
+        <button type="button" data-days="365">1年</button>
+        <button type="button" data-days="custom">自訂</button>
+      </div>
       <select id="days" aria-label="快速日期範圍"><option value="custom">自訂日期</option><option value="7">7 天</option><option value="30">30 天</option><option value="90">90 天</option><option value="180">半年（180 天）</option><option value="365">1 年</option></select>
       <div class="date-range-control" role="group" aria-label="自訂日期區間（台北時間）">
-        <label for="startDate">日期區間</label><input id="startDate" type="date" aria-label="開始日期">
+        <label for="startDate">日期</label><input id="startDate" type="date" aria-label="開始日期">
         <span aria-hidden="true">至</span><input id="endDate" type="date" aria-label="結束日期">
-        <button id="applyDateRange" type="button">套用日期</button>
+        <button id="applyDateRange" type="button">套用</button>
         <span id="dateRangeHint" class="date-range-hint" aria-live="polite"></span>
       </div>
       <select id="side" aria-label="方向"><option value="ALL">全部方向</option><option value="L">Long</option><option value="S">Short</option></select>
       <select id="basis" aria-label="金額基準" title="200U 基準：每筆 PnL × $4,000 ÷ 當筆名目，排除保證金 200→300→500U 的放大效果"><option value="actual">實際金額</option><option value="200u">200U 基準</option></select>
-      <button id="refresh">重新整理</button><span id="updated" class="muted"></span><span id="loadStatus" class="load-status" role="status" aria-live="polite" aria-atomic="true"></span>
+      <button id="refresh">重新整理</button>
+      <span class="toolbar-meta"><span id="updated" class="muted"></span><span id="loadStatus" class="load-status" role="status" aria-live="polite" aria-atomic="true"></span></span>
     </div>
     </div>
   </header>
-  <nav class="section-nav" aria-label="頁面區段導覽"><div class="section-nav-inner"><a href="#overview">總覽</a><a href="#edgeHealth">策略健康度</a><a href="#gkMargin">實戰進場策略</a><a href="#liveStatus">即時狀態</a><a href="#analysis">績效分析</a><a href="#marketChart">K 線圖</a><a href="#recentTrades">最近交易</a><a href="#v96ShadowPanel">V96 Shadow</a></div></nav>
+  <nav class="section-nav" aria-label="頁面區段導覽"><div class="section-nav-inner"><a href="#overview">總覽</a><a href="#edgeHealth">健康度</a><a href="#liveStatus">即時狀態</a><a href="#marketChart">K 線圖</a><a href="#recentTrades">最近交易</a><a href="#analysis">績效分析</a><a href="#gkMargin">進場規則</a><a href="#v96ShadowPanel">V96 Shadow</a></div></nav>
   <main>
     <div id="error" class="error"></div>
     <div id="staleNotice" class="stale-notice" role="status" hidden></div>
@@ -332,7 +417,7 @@
       <div class="stat"><span class="muted">最大回撤</span><b id="maxDrawdown">-</b></div>
     </div>
     <details class="panel panel-fold" id="edgeHealth">
-      <summary><h2>策略健康度</h2></summary>
+      <summary><span class="fold-title"><h2>策略健康度</h2></span><span class="fold-pills" id="edgeSummaryPills"><span class="fold-pill">讀取中…</span></span></summary>
       <div id="edgeUpdated" class="muted"></div>
       <div id="edgeNote" class="analysis-note">讀取中…</div>
       <div class="edge-grid">
@@ -341,17 +426,8 @@
         <article class="edge-card edge-months" id="edgeMonths"><h3>月度燈號</h3><div class="signal-empty">讀取中…</div></article>
       </div>
     </details>
-    <section class="panel" id="gkMargin" aria-labelledby="gkMarginTitle">
-      <div class="section-head"><h2 id="gkMarginTitle">實戰進場策略</h2><span id="gkMarginUpdated" class="muted"></span></div>
-      <p class="muted" id="gkMarginLaunch">2026/12/01 啟用計畫｜N1＋Q20W30（GK 分組配保證金＋低波動暫停）</p>
-      <div class="edge-grid">
-        <article class="edge-card" id="gkMarginNow" aria-live="polite"><h3>現在狀態</h3><div class="signal-empty">讀取中…</div></article>
-        <article class="edge-card" id="gkMarginTiers"><h3>分組金額</h3><div class="signal-empty">讀取中…</div></article>
-        <article class="edge-card edge-months" id="gkMarginGroups"><h3>開啟後各組表現</h3><div class="signal-empty">讀取中…</div></article>
-      </div>
-    </section>
-    <section class="panel" id="liveStatus" style="margin-top:14px" aria-labelledby="signalTitle">
-      <div class="section-head"><h2 id="signalTitle">即時開單條件與風控狀態</h2><span id="signalUpdated" class="muted"></span></div>
+    <section class="panel" id="liveStatus" aria-labelledby="signalTitle">
+      <div class="section-head"><h2 id="signalTitle">即時持倉與開單條件</h2><span id="signalUpdated" class="muted"></span></div>
       <div class="signal-positions">
         <div class="signal-subhead"><h3>目前持倉</h3><span class="muted">唯讀同步</span></div>
         <div id="positions" class="positions-inline"><div class="empty">讀取中...</div></div>
@@ -360,31 +436,12 @@
       <div id="signalSides" class="signal-grid"></div>
       <div id="signalRisk" class="risk-grid"></div>
     </section>
-    <section class="panel" id="analysis" style="margin-top:14px">
-      <h2>績效與策略分析</h2>
-      <div id="analysisNote" class="analysis-note">讀取中...</div>
-      <div class="analysis-grid" style="margin-top:10px">
-        <div class="analysis-card wide"><h3>累積 PnL × 交易風險 × 進場 GK</h3><canvas id="riskPnlChart" role="img" aria-label="累積損益、每筆交易 MAE MFE 與實際方向進場 GK 百分位對照圖"></canvas><div id="equitySummary" class="chart-summary"></div><div id="gkRiskSummary" class="chart-summary"></div><div class="chart-summary">判讀順序：累積 PnL 看結果、MAE／MFE 看持倉過程、GK 看進場壓縮強度。GK 點越低且低於該方向門檻越多，代表壓縮越強；每筆只顯示實際交易方向，點擊線柱或圓點可查看該筆交易。</div><div class="metric-guide" aria-label="MAE與MFE說明"><div class="guide-mfe"><b class="profit">MFE ↑ 有利波動</b><span>持倉期間價格最有利曾走到的幅度。越高，代表曾有更多獲利空間。</span></div><div class="guide-mae"><b class="loss">MAE ↓ 不利波動</b><span>持倉期間價格最不利曾走到的幅度。越深，代表曾承受更大逆風。</span></div><div><b>交易員判讀</b><span>MFE 高但實現 PnL 低，常見於獲利回吐；MAE 深但最後獲利，表示曾承受逆風。兩者是價格波動百分比，最終 PnL 另受出場價格、手續費與滑價影響。</span></div></div></div>
-        <div class="analysis-card wide gk-card"><h3>進場壓縮深度 → 結果（每筆換算 200U）</h3><canvas id="gkChart" role="img" aria-label="依進場時GK壓縮深淺分三組，比較每組平均每筆損益與勝率；點圓點看該筆交易"></canvas><div id="gkSummary" class="chart-summary"></div><div class="chart-summary gk-legend"><span>大字與柱子＝該組平均每筆賺賠</span><span class="gk-dot gk-win">單筆賺</span><span class="gk-dot gk-loss">單筆賠</span><span>深＝GK 離門檻最遠（壓得最緊）</span><span>點圓點看該筆</span></div></div>
-        <div class="analysis-card wide drawdown-card"><h3>回撤曲線與水下圖</h3><canvas id="equityChart" role="img" aria-label="累積損益與歷史峰值"></canvas><canvas id="drawdownChart" role="img" aria-label="從歷史峰值回撤的水下圖"></canvas><div id="drawdownSummary" class="chart-summary"></div></div>
-        <div class="analysis-card wide"><h3>近 20 筆滾動 MFE／MAE（轉弱早期訊號）</h3><canvas id="rollingChart" class="compact-chart" role="img" aria-label="近 20 筆交易的平均最大有利與不利波動"></canvas><div class="chart-legend-inline"><span><i class="green"></i>滾動平均 MFE</span><span><i class="red"></i>滾動平均 MAE</span><span><i class="muted dash"></i>全歷史滾動 MFE 中位數</span></div><div id="rollingSummary" class="chart-summary"></div></div>
-        <div class="analysis-card wide" id="compareCard"><h3>實戰 vs 回測（同期間累積 PnL）</h3><canvas id="compareChart" class="compact-chart" role="img" aria-label="同期間實戰與回測累積損益對照"></canvas><div class="chart-legend-inline"><span><i></i>實戰</span><span><i class="orange dash"></i>回測快照</span></div><div id="compareStats" class="compare-stats"></div><div id="compareSummary" class="chart-summary"></div><div id="compareDetail" class="compare-detail"></div></div>
-        <div class="analysis-card"><h3>月度 PnL（按平倉月份）</h3><canvas id="monthlyChart" role="img" aria-label="按平倉月份的月度損益圖"></canvas><div id="monthlySummary" class="chart-summary"></div></div>
-        <div class="analysis-card"><h3>持倉生命週期（平均浮動 PnL）</h3><canvas id="lifecycleChart" role="img" aria-label="持倉第幾根 K 線的平均未實現損益"></canvas><div id="lifecycleSummary" class="chart-summary"></div></div>
-        <div class="analysis-card wide"><h3>日曆 PnL 熱圖</h3><div id="calendarHeatmap" role="img" aria-label="每日平倉損益日曆熱圖"></div><div id="calendarSummary" class="chart-summary"></div></div>
-        <div class="analysis-card wide"><h3>歷史未開單原因</h3><div id="noTradeReasons" class="no-trade-grid"></div><div id="noTradeSummary" class="chart-summary"></div></div>
-        <div class="analysis-card"><h3>方向勝率</h3><canvas id="sideChart" role="img" aria-label="Long與Short勝率"></canvas></div>
-        <div class="analysis-card"><h3>出場原因 PnL</h3><canvas id="reasonChart" role="img" aria-label="各出場原因損益"></canvas></div>
-        <div class="analysis-card"><h3>Regime PnL</h3><canvas id="regimeChart" role="img" aria-label="各市場狀態損益"></canvas></div>
-        <div class="analysis-card"><h3>持倉時間勝率</h3><canvas id="holdChart" role="img" aria-label="不同持倉時間的勝率"></canvas></div>
-      </div>
-    </section>
-    <div class="grid">
-      <section class="panel chart-panel" id="marketChart">
+    <div class="grid" style="margin-top:14px">
+      <section class="panel chart-panel" id="marketChart" style="margin-top:0">
         <div class="section-head chart-section-head"><h2>K 線與交易標記</h2><div class="chart-controls" role="group" aria-label="K 線圖縮放控制"><button id="zoomIn" type="button" aria-label="放大 K 線圖" title="放大">＋</button><button id="zoomOut" type="button" aria-label="縮小 K 線圖" title="縮小">−</button><button id="resetChartView" type="button" aria-label="顯示完整期間">還原</button></div></div>
         <div class="chart-wrap"><canvas id="chart" role="img" aria-label="ETHUSDT 一小時 K 線與實際成交進出場標記" aria-describedby="chartCoverage"></canvas></div>
         <div class="legend"><span class="l">L 開倉</span><span class="s">S 開倉</span><span class="exit">平倉</span><span class="position">持倉區間</span><span class="price">即時價格</span><span>標記：實際成交時間</span><span>虛線：未收盤 K 線</span></div>
-        <div class="sub" style="margin-top:7px">操作：滑鼠滾輪或按 ＋／− 縮放，拖曳平移；手機可拖曳或雙指縮放。按「還原」或雙擊圖表顯示完整期間。點選成交標記查看明細。K 棒時間是開盤時刻；交易標記與明細時間是實際成交時刻。<span id="zoomInfo"></span></div>
+        <div class="sub" style="margin-top:7px">操作：滑鼠滾輪或按 ＋／− 縮放，拖曳平移；手機可拖曳或雙指縮放。按「還原」或雙擊圖表顯示完整期間。點選成交標記查看明細。<span id="zoomInfo"></span></div>
         <div id="chartCoverage" class="chart-coverage" aria-live="polite"></div>
       </section>
       <aside class="panel">
@@ -392,13 +449,45 @@
         <dl id="health" class="kv"><dt>讀取中</dt><dd>...</dd></dl>
       </aside>
     </div>
-    <section class="panel" id="recentTrades" style="margin-top:14px">
-      <h2>最近交易</h2>
-      <div class="table-wrap"><table><thead><tr><th>編號</th><th>方向</th><th>成交進場</th><th>成交出場</th><th>原因</th><th id="pnlHeader">PnL</th><th>保證金</th><th>持倉</th><th>Regime</th></tr></thead><tbody id="trades"></tbody></table></div>
-      <div class="sub" style="margin-top:8px">點擊交易列可在圖表中查看該筆交易。圖表標記與表格時間都是實際成交時間；訊號 K 棒開盤時間會在明細中另外列出。</div>
+    <section class="panel" id="recentTrades">
+      <div class="section-head"><h2>最近交易</h2><span class="muted" style="font-size:12px">點擊任一筆可看明細並對焦 K 線</span></div>
+      <div class="table-wrap" style="margin-top:8px"><table><thead><tr><th>編號</th><th>方向</th><th>成交進場</th><th>成交出場</th><th>原因</th><th id="pnlHeader">PnL</th><th>保證金</th><th>持倉</th><th>Regime</th></tr></thead><tbody id="trades"></tbody></table></div>
+      <div id="tradesMobile" class="trades-mobile" style="margin-top:8px" aria-label="最近交易卡片列表"></div>
     </section>
+    <section class="panel" id="analysis">
+      <div class="section-head"><h2>績效與策略分析</h2><span id="analysisNote" class="analysis-note" style="margin-top:0">讀取中...</span></div>
+      <div class="analysis-tabs" id="analysisTabs" role="tablist" aria-label="績效分析分類">
+        <button type="button" class="analysis-tab is-active" data-tab="core" role="tab" aria-selected="true">核心曲線</button>
+        <button type="button" class="analysis-tab" data-tab="quality" role="tab" aria-selected="false">交易品質</button>
+        <button type="button" class="analysis-tab" data-tab="breakdown" role="tab" aria-selected="false">結構拆解</button>
+      </div>
+      <div class="analysis-grid" style="margin-top:12px">
+        <div class="analysis-card wide" data-tab-group="core"><h3>累積 PnL × 交易風險 × 進場 GK</h3><canvas id="riskPnlChart" role="img" aria-label="累積損益、每筆交易 MAE MFE 與實際方向進場 GK 百分位對照圖"></canvas><div id="equitySummary" class="chart-summary"></div><div id="gkRiskSummary" class="chart-summary"></div><div class="chart-summary">判讀順序：累積 PnL 看結果、MAE／MFE 看持倉過程、GK 看進場壓縮強度。GK 點越低且低於該方向門檻越多，代表壓縮越強；每筆只顯示實際交易方向，點擊線柱或圓點可查看該筆交易。</div><div class="metric-guide" aria-label="MAE與MFE說明"><div class="guide-mfe"><b class="profit">MFE ↑ 有利波動</b><span>持倉期間價格最有利曾走到的幅度。越高，代表曾有更多獲利空間。</span></div><div class="guide-mae"><b class="loss">MAE ↓ 不利波動</b><span>持倉期間價格最不利曾走到的幅度。越深，代表曾承受更大逆風。</span></div><div><b>交易員判讀</b><span>MFE 高但實現 PnL 低，常見於獲利回吐；MAE 深但最後獲利，表示曾承受逆風。兩者是價格波動百分比，最終 PnL 另受出場價格、手續費與滑價影響。</span></div></div></div>
+        <div class="analysis-card wide drawdown-card" data-tab-group="core"><h3>回撤曲線與水下圖</h3><canvas id="equityChart" role="img" aria-label="累積損益與歷史峰值"></canvas><canvas id="drawdownChart" role="img" aria-label="從歷史峰值回撤的水下圖"></canvas><div id="drawdownSummary" class="chart-summary"></div></div>
+        <div class="analysis-card wide" id="compareCard" data-tab-group="core"><h3>實戰 vs 回測（同期間累積 PnL）</h3><canvas id="compareChart" class="compact-chart" role="img" aria-label="同期間實戰與回測累積損益對照"></canvas><div class="chart-legend-inline"><span><i></i>實戰</span><span><i class="orange dash"></i>回測快照</span></div><div id="compareStats" class="compare-stats"></div><div id="compareSummary" class="chart-summary"></div><div id="compareDetail" class="compare-detail"></div></div>
+        <div class="analysis-card wide gk-card" data-tab-group="quality" data-tab-hidden="true"><h3>進場壓縮深度 → 結果（每筆換算 200U）</h3><canvas id="gkChart" role="img" aria-label="依進場時GK壓縮深淺分三組，比較每組平均每筆損益與勝率；點圓點看該筆交易"></canvas><div id="gkSummary" class="chart-summary"></div><div class="chart-summary gk-legend"><span>大字與柱子＝該組平均每筆賺賠</span><span class="gk-dot gk-win">單筆賺</span><span class="gk-dot gk-loss">單筆賠</span><span>深＝GK 離門檻最遠（壓得最緊）</span><span>點圓點看該筆</span></div></div>
+        <div class="analysis-card wide" data-tab-group="quality" data-tab-hidden="true"><h3>近 20 筆滾動 MFE／MAE（轉弱早期訊號）</h3><canvas id="rollingChart" class="compact-chart" role="img" aria-label="近 20 筆交易的平均最大有利與不利波動"></canvas><div class="chart-legend-inline"><span><i class="green"></i>滾動平均 MFE</span><span><i class="red"></i>滾動平均 MAE</span><span><i class="muted dash"></i>全歷史滾動 MFE 中位數</span></div><div id="rollingSummary" class="chart-summary"></div></div>
+        <div class="analysis-card wide" data-tab-group="quality" data-tab-hidden="true"><h3>持倉生命週期（平均浮動 PnL）</h3><canvas id="lifecycleChart" role="img" aria-label="持倉第幾根 K 線的平均未實現損益"></canvas><div id="lifecycleSummary" class="chart-summary"></div></div>
+        <div class="analysis-card" data-tab-group="breakdown" data-tab-hidden="true"><h3>月度 PnL（按平倉月份）</h3><canvas id="monthlyChart" role="img" aria-label="按平倉月份的月度損益圖"></canvas><div id="monthlySummary" class="chart-summary"></div></div>
+        <div class="analysis-card" data-tab-group="breakdown" data-tab-hidden="true"><h3>方向勝率</h3><canvas id="sideChart" role="img" aria-label="Long與Short勝率"></canvas></div>
+        <div class="analysis-card wide" data-tab-group="breakdown" data-tab-hidden="true"><h3>日曆 PnL 熱圖</h3><div id="calendarHeatmap" role="img" aria-label="每日平倉損益日曆熱圖"></div><div id="calendarSummary" class="chart-summary"></div></div>
+        <div class="analysis-card wide" data-tab-group="breakdown" data-tab-hidden="true"><h3>歷史未開單原因</h3><div id="noTradeReasons" class="no-trade-grid"></div><div id="noTradeSummary" class="chart-summary"></div></div>
+        <div class="analysis-card" data-tab-group="breakdown" data-tab-hidden="true"><h3>出場原因 PnL</h3><canvas id="reasonChart" role="img" aria-label="各出場原因損益"></canvas></div>
+        <div class="analysis-card" data-tab-group="breakdown" data-tab-hidden="true"><h3>Regime PnL</h3><canvas id="regimeChart" role="img" aria-label="各市場狀態損益"></canvas></div>
+        <div class="analysis-card" data-tab-group="breakdown" data-tab-hidden="true"><h3>持倉時間勝率</h3><canvas id="holdChart" role="img" aria-label="不同持倉時間的勝率"></canvas></div>
+      </div>
+    </section>
+    <details class="panel panel-fold" id="gkMargin" aria-labelledby="gkMarginTitle">
+      <summary><span class="fold-title"><h2 id="gkMarginTitle">實戰進場策略（N1＋Q20W30）</h2></span><span class="fold-pills" id="gkMarginSummaryPills"><span class="fold-pill">讀取中…</span></span></summary>
+      <div class="section-head"><p class="muted" id="gkMarginLaunch" style="margin:0">已啟用｜N1（GK 分組配保證金）＋ Q20W30（低波動暫停）</p><span id="gkMarginUpdated" class="muted"></span></div>
+      <div class="edge-grid">
+        <article class="edge-card" id="gkMarginNow" aria-live="polite"><h3>現在狀態</h3><div class="signal-empty">讀取中…</div></article>
+        <article class="edge-card" id="gkMarginTiers"><h3>分組金額</h3><div class="signal-empty">讀取中…</div></article>
+        <article class="edge-card edge-months" id="gkMarginGroups"><h3>開啟後各組表現</h3><div class="signal-empty">讀取中…</div></article>
+      </div>
+    </details>
     <details class="panel panel-fold" id="strategyResearch">
-      <summary><h2>策略研究（SHADOW）</h2></summary>
+      <summary><span class="fold-title"><h2>策略研究（V44 SHADOW）</h2></span><span class="fold-pills"><span class="fold-pill">前瞻 F0</span></span></summary>
       <section id="lowvolShadow" aria-labelledby="lowvolTitle">
         <div class="section-head"><h3 id="lowvolTitle">V44 低波動暫停（SHADOW）</h3><span id="lowvolUpdated" class="muted"></span></div>
         <div class="edge-grid">
@@ -419,9 +508,9 @@
       </section>
     </details>
     <details class="panel panel-fold" id="v96ShadowPanel">
-      <summary><h2>V96 短線＋波段多單（SHADOW）</h2></summary>
+      <summary><span class="fold-title"><h2>V96 短線＋波段多單（SHADOW）</h2></span><span class="fold-pills" id="v96SummaryPills"><span class="fold-pill">讀取中…</span></span></summary>
       <section id="v96ShadowSection" aria-labelledby="v96ShadowTitle">
-        <div class="section-head"><h3 id="v96ShadowTitle">V96 前瞻模擬（短線 Q20+3%固定風險 L+S ＋ 波段三層硬止損金字塔）</h3><span id="v96Updated" class="muted"></span></div>
+        <div class="section-head"><h3 id="v96ShadowTitle">V96 前瞻模擬（短線 Q20+5%固定風險 L+S ＋ 波段三層硬止損金字塔）</h3><span id="v96Updated" class="muted"></span></div>
         <div class="edge-grid">
           <article class="edge-card" id="v96Now" aria-live="polite"><h3>現在狀態與信號</h3><div class="signal-empty">讀取中…</div></article>
           <article class="edge-card" id="v96Ledger"><h3>模擬績效與持倉</h3><div class="signal-empty">讀取中…</div></article>
@@ -595,9 +684,14 @@
     }
     function renderEdge(payload,error=''){
       state.edge=payload||null;
-      const v29Card=$('edgeV29'),checks=$('edgeChecks'),months=$('edgeMonths');
-      if(!payload){$('edgeNote').textContent=error||'目前沒有策略健康度資料';[v29Card,checks,months].forEach(card=>{card.innerHTML=`<h3>${esc(card.querySelector('h3')?.textContent||'')}</h3><div class="signal-empty">暫時無法讀取。</div>`;});$('edgeUpdated').textContent='';return;}
+      const v29Card=$('edgeV29'),checks=$('edgeChecks'),months=$('edgeMonths'),pills=$('edgeSummaryPills');
+      if(!payload){if(pills)pills.innerHTML='<span class="fold-pill">暫無資料</span>';$('edgeNote').textContent=error||'目前沒有策略健康度資料';[v29Card,checks,months].forEach(card=>{card.innerHTML=`<h3>${esc(card.querySelector('h3')?.textContent||'')}</h3><div class="signal-empty">暫時無法讀取。</div>`;});$('edgeUpdated').textContent='';return;}
       const v=payload.v29||{},cur=payload.current,level=v.level||'green',pct=Number(v.pct)||0;
+      if(pills){
+        const curLight=cur?.overall_light||'green';
+        const curTxt=cur?(curLight==='green'?'證偽正常':curLight==='yellow'?'弱化觀察':'證偽警報'):'樣本累積中';
+        pills.innerHTML=`<span class="fold-pill is-${esc(level)}">V29 ${pct.toFixed(0)}%</span><span class="fold-pill is-${esc(curLight)}">${esc(curTxt)}</span>`;
+      }
       $('edgeUpdated').textContent=`計算 ${payload.server_time_display||'-'} Asia/Taipei`;
       const isBacktest=payload.source==='backtest';
       $('edgeNote').textContent=`${payload.source_label||''}｜不受上方日期與方向篩選影響，一律看全部已平倉交易${isBacktest?'（回測＝假設機器人照回測成交，到最後一筆為止的健康度）':''}｜${payload.basis_note||''}`;
@@ -621,12 +715,17 @@
       if(request===gkMarginRequest)preserveReadingPosition(()=>renderGkMargin(payload));
     }
     function renderGkMargin(p){
-      const now=$('gkMarginNow'),tiers=$('gkMarginTiers'),groups=$('gkMarginGroups');
-      if(p.error){[now,tiers,groups].forEach(card=>{card.innerHTML=`<h3>${esc(card.querySelector('h3')?.textContent||'')}</h3><div class="signal-empty">暫時無法讀取：${esc(p.error)}</div>`;});return;}
+      const now=$('gkMarginNow'),tiers=$('gkMarginTiers'),groups=$('gkMarginGroups'),pills=$('gkMarginSummaryPills');
+      if(p.error){if(pills)pills.innerHTML='<span class="fold-pill">暫不可用</span>';[now,tiers,groups].forEach(card=>{card.innerHTML=`<h3>${esc(card.querySelector('h3')?.textContent||'')}</h3><div class="signal-empty">暫時無法讀取：${esc(p.error)}</div>`;});return;}
       const q=p.entry_settings?.Q20W30_ENABLED,ct=p.entry_settings?.CT5_ENABLED;
       const active=p.runtime_confirmed&&p.enabled&&q&&!ct;
-      $('gkMarginLaunch').textContent=`2026/12/01 ${active?'啟用':'啟用計畫'}｜N1＋Q20W30（GK 分組配保證金＋低波動暫停）`;
+      $('gkMarginLaunch').textContent=`${active?'已啟用（2026/12/01 起）':'設定預覽'}｜N1（GK 分組配保證金）＋ Q20W30（低波動暫停）`;
       const strategyName=[p.enabled?'N1':'',q?'Q20W30':'',ct?'CT5':''].filter(Boolean).join('＋')||'原策略';
+      if(pills){
+        const qPaused=q&&p.vol_rank!=null&&p.vol_rank<20;
+        const qPill=q?(p.vol_rank!=null?`<span class="fold-pill ${qPaused?'is-yellow':'is-green'}">Q20 ${Number(p.vol_rank).toFixed(1)}（${qPaused?'暫停':'允許'}）</span>`:'<span class="fold-pill">Q20 同步中</span>'):'';
+        pills.innerHTML=`<span class="fold-pill is-green">${esc(strategyName)} · ${Number(p.base).toFixed(0)}U</span>${qPill}`;
+      }
       const next=(side,x)=>`${side}｜GK ${x.gk==null?'-':Number(x.gk).toFixed(1)}｜${x.margin==null?esc(x.blocked||'等待 GK 資料'):`${Number(x.margin).toFixed(0)}U × ${p.leverage??'—'} 槓桿`}`;
       const last=p.last_report;
       const pending=last?.vol_rank!=null?`等待本根回報（上次 ${esc(last.bar_time)}｜${Number(last.vol_rank).toFixed(4)}）`:'等待實戰回報';
@@ -688,7 +787,7 @@
       if(request===v96Request)preserveReadingPosition(()=>renderV96Shadow(payload));
     }
     function renderV96Shadow(p){
-      const now=$('v96Now'),ledger=$('v96Ledger'),recent=$('v96Recent'),gatesEl=$('v96Gates');
+      const now=$('v96Now'),ledger=$('v96Ledger'),recent=$('v96Recent'),gatesEl=$('v96Gates'),pills=$('v96SummaryPills');
       const envCap=numeric(p.env_capital),capTxt=envCap===null?'-':`$${envCap.toFixed(0)}`;
       const envRp=numeric(p.env_risk_pct)??3,envG1=numeric(p.env_trend_g1)??0.28;
       const actRp=numeric(p.risk_pct)??envRp,actG1=numeric(p.trend_g1)??envG1;
@@ -696,6 +795,7 @@
       $('v96ShadowTitle').textContent=`V96 前瞻模擬（短線 Q20+${fmtRp(actRp)}%固定風險 L+S ＋ 波段三層硬止損金字塔 g1=${actG1.toFixed(4)}）`;
       $('v96Note').textContent=`純模擬前瞻觀察（完全不影響現行實盤）｜開關 V96_SHADOW_ENABLED=${p.enabled?'Y':'N'}｜本金 V96_SHADOW_CAPITAL=${capTxt}｜風險 V96_SHADOW_RISK_PCT=${fmtRp(envRp)}%（g1=${envG1.toFixed(4)}）｜通知 ${p.notify?'開':'關'}｜研究報告：${p.doc||'doc/research_results/v96/v96_report.md'}`;
       if(p.status!=='ok'){
+        if(pills)pills.innerHTML=`<span class="fold-pill">${p.enabled?'待命中':'已關閉'}</span><span class="fold-pill">${esc(fmtRp(envRp))}%</span>`;
         $('v96Updated').textContent=p.enabled?'待命中':'已關閉';
         now.innerHTML=`<h3>現在狀態與信號</h3><div class="signal-empty">${esc(p.reason||'尚未有紀錄')}</div>`;
         ledger.innerHTML='<h3>模擬績效與持倉</h3><div class="signal-empty">等待第一根整點收盤寫入。</div>';
@@ -703,14 +803,20 @@
         gatesEl.innerHTML='<div class="signal-empty">等待第一根整點收盤寫入進場條件。</div>';
         return;
       }
+      const pos=p.positions||[];
+      if(pills){
+        const pnlCls=(Number(p.net_total)||0)>=0?'is-green':'is-red';
+        const posTxt=pos.length?`持倉 ${pos.length} 筆`:'空手待命';
+        pills.innerHTML=`<span class="fold-pill ${pnlCls}">${money(p.net_total)}（${p.ret_pct>=0?'+':''}${Number(p.ret_pct).toFixed(1)}%）</span><span class="fold-pill ${pos.length?'is-yellow':''}">${posTxt}</span><span class="fold-pill">${esc(fmtRp(actRp))}% · g1=${actG1.toFixed(2)}</span>`;
+      }
       $('v96Updated').textContent=`最新 K 線 ${p.last_bar||'-'}（ETH ${p.last_close!=null?`$${Number(p.last_close).toFixed(2)}`:'-'}）｜起跑 ${p.started_at||'-'}`;
-      const qTxt=p.q20_rank==null?'N/A':`${Number(p.q20_rank).toFixed(1)}（${p.q20_paused?'暫停短線':'允許短線'}）`;
-      const sTxt=p.trend_s==null?'待 UTC 00:00':Number(p.trend_s).toFixed(2);
+      const qTxt=p.q20_rank==null?'N/A':`${Number(p.q20_rank).toFixed(1)}（${p.q20_paused?'暫停':'允許'}）`;
+      const sTxt=p.trend_s==null?'待 08:00':Number(p.trend_s).toFixed(2);
       const rvTxt=p.trend_rv20==null?'N/A':`${(Number(p.trend_rv20)*100).toFixed(1)}%`;
-      const capDiff=Math.abs((numeric(p.env_capital)||0)-(numeric(p.capital_base)||0))>=0.01?`（.env 已改 ${capTxt}，下根整點套用）`:'';
-      const rpDiff=Math.abs(envRp-actRp)>=0.005?`（.env 已改 ${fmtRp(envRp)}% / g1=${envG1.toFixed(4)}，下根整點套用）`:'';
-      now.innerHTML=`<h3>現在狀態與信號</h3><div class="edge-big"><b class="text-${p.net_total>=0?'green':'red'}">${money(p.net_total)}</b><span>報酬 ${p.ret_pct>=0?'+':''}${Number(p.ret_pct).toFixed(2)}%｜MDD ${Number(p.max_mdd_pct).toFixed(2)}%</span></div><div class="edge-sub">模擬權益 <b>$${Number(p.equity).toFixed(2)}</b>（錢包 $${Number(p.wallet).toFixed(2)}｜浮盈 ${money(p.unrealized)}）<br>本金基準：$${Number(p.capital_base).toFixed(0)}${esc(capDiff)}<br>風險倍率：短線 ${esc(fmtRp(actRp))}%｜波段試單 g1=${actG1.toFixed(4)}${esc(rpDiff)}<br>Q20W30 排名：${esc(qTxt)}<br>日線 TSMOM：s=${esc(sTxt)}｜20d波動 ${esc(rvTxt)}｜${p.trend_in_pos?'多頭狀態':'空手狀態'}</div>`;
-      const st=p.stats||{},pos=p.positions||[];
+      const capDiff=Math.abs((numeric(p.env_capital)||0)-(numeric(p.capital_base)||0))>=0.01?` → ${capTxt}（下整點）`:'';
+      const rpDiff=Math.abs(envRp-actRp)>=0.005?` → ${fmtRp(envRp)}%（下整點）`:'';
+      now.innerHTML=`<h3>現在狀態與信號</h3><div class="edge-big"><b class="text-${p.net_total>=0?'green':'red'}">${money(p.net_total)}</b><span>報酬 ${p.ret_pct>=0?'+':''}${Number(p.ret_pct).toFixed(2)}%｜MDD ${Number(p.max_mdd_pct).toFixed(2)}%</span></div><div class="v96-kv"><div class="v96-kv-item"><span>模擬權益</span><b>$${Number(p.equity).toFixed(2)}</b></div><div class="v96-kv-item"><span>錢包 / 浮盈</span><b>$${Number(p.wallet).toFixed(2)} / ${money(p.unrealized)}</b></div><div class="v96-kv-item"><span>本金基準</span><b>$${Number(p.capital_base).toFixed(0)}${esc(capDiff)}</b></div><div class="v96-kv-item"><span>風險倍率</span><b>${esc(fmtRp(actRp))}% · g1=${actG1.toFixed(4)}${esc(rpDiff)}</b></div><div class="v96-kv-item"><span>Q20W30 排名</span><b>${esc(qTxt)}</b></div><div class="v96-kv-item"><span>日線 TSMOM</span><b>s=${esc(sTxt)} · 波動 ${esc(rvTxt)}（${p.trend_in_pos?'多頭':'空手'}）</b></div></div>`;
+      const st=p.stats||{};
       const legRow=(name,pnl,cnt)=>`<div class="edge-item"><span></span><b>${name}</b><strong class="${(Number(pnl)||0)>=0?'text-green':'text-red'}">${money(pnl)}</strong><small>${cnt} 筆</small></div>`;
       const posHtml=pos.length?pos.map(x=>`<div class="edge-item"><span></span><b>${esc(x.label)} ${Number(x.qty).toFixed(3)} ETH</b><strong class="${(Number(x.unrealized)||0)>=0?'text-green':'text-red'}">${money(x.unrealized)}</strong><small>均價 $${Number(x.avg_price).toFixed(2)}｜名目 $${Number(x.notional).toFixed(0)}｜止損 $${Number(x.stop_px).toFixed(2)}（${esc(x.stop_mode)}）${x.next_add?`｜下層 ${esc(x.next_add)}`:''}</small></div>`).join(''):'<div class="edge-sub">目前空手待命中</div>';
       ledger.innerHTML=`<h3>模擬績效與持倉（${st.total_trades||0} 筆｜勝率 ${st.win_rate==null?'-':`${Number(st.win_rate).toFixed(1)}%`}）</h3>${legRow('短線策略（L+S）',st.base_net,st.base_trades||0)}${legRow('波段多單（金字塔）',st.trend_net,st.trend_trades||0)}<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line-soft)">${posHtml}</div>`;
@@ -730,7 +836,7 @@
           const isHolding=String(info.mode||'').startsWith('holding');
           const badge=isHolding?'📈 持倉追蹤中':(canOpen?'✅ 條件已滿足':'❌ 暫不進場');
           const foot=blocked.length?`<div class="signal-blocked">還缺條件：${esc(blocked.join('、'))}</div>`:`<div class="signal-blocked status-ok">${isHolding?'目前持倉中，持續監控加碼與止損':'所有進場條件已通過'}</div>`;
-          return `<article class="signal-card ${canOpen?'can-open':'blocked'}"><div class="signal-header"><h3>${sp.title}</h3><strong class="signal-verdict ${canOpen?'profit':'loss'}">${badge}</strong></div><div class="gate-list">${gates.map(g=>`<div class="gate-row ${g.ok?'ok':'fail'}"><span class="gate-mark">${g.ok?'✓':'✕'}</span><b class="gate-label">${esc(g.label)}</b><span class="gate-detail">${esc(g.detail)}</span></div>`).join('')}</div>${foot}</article>`;
+          return `<article class="signal-card ${canOpen?'can-open':'blocked'}"><div class="signal-header"><h3>${sp.title}</h3><strong class="signal-verdict ${canOpen?'profit':'loss'}">${badge}</strong></div><div class="gate-list">${gates.map(g=>{const shortDet=String(g.detail||'').replace('，每日 08:00 判定、09:00 進場','（08:00 判）');return `<div class="gate-row ${g.ok?'ok':'fail'}" title="${esc(g.detail||'')}"><span class="gate-mark">${g.ok?'✓':'✕'}</span><b class="gate-label">${esc(g.label)}</b><span class="gate-detail">${esc(shortDet)}</span></div>`;}).join('')}</div>${foot}</article>`;
         }).join('');
       }
     }
@@ -879,6 +985,7 @@
       });
     }
     function tradeHtml(tr){ const pnl=tr.pnl==null?'<span class="muted">進行中</span>':`<span class="${Number(tr.pnl)>=0?'profit':'loss'}">${esc(money(tr.pnl))}</span>`; return `<tr class="clickable" data-trade="${esc(tr.id)}"><td>${esc(tr.number)}</td><td>${tr.side==='L'?'Long':'Short'}</td><td>${esc(tr.entry_time_display)}</td><td>${esc(tr.exit_time_display||'-')}</td><td>${esc(tr.exit_reason_label||tr.exit_reason)}</td><td>${pnl}</td><td>${esc(marginText(tr))}</td><td>${esc(tr.hold_hours!=null?`${tr.hold_hours}h`:tr.hold_bars!=null?`${tr.hold_bars} bars`:'-')}</td><td>${esc(tr.regime)}</td></tr>`; }
+    function tradeMobileHtml(tr){ const pnl=tr.pnl==null?'<span class="muted">進行中</span>':`<span class="${Number(tr.pnl)>=0?'profit':'loss'}">${esc(money(tr.pnl))}</span>`; const hold=tr.hold_hours!=null?`${tr.hold_hours}h`:tr.hold_bars!=null?`${tr.hold_bars} bars`:'-'; const sideCls=tr.side==='L'?'is-l':'is-s'; return `<div class="trade-mcard" data-trade="${esc(tr.id)}"><div class="trade-mcard-top"><div class="trade-mcard-left"><span class="trade-side-tag ${sideCls}">${tr.side==='L'?'Long':'Short'}</span><b>#${esc(tr.number)}</b><span class="muted" style="font-size:12px">${esc(tr.exit_reason_label||tr.exit_reason)}</span></div><div class="trade-mcard-pnl">${pnl}</div></div><div class="trade-mcard-meta"><span>${esc(String(tr.entry_time_display||'').slice(5))} → ${esc(String(tr.exit_time_display||'進行中').slice(5))}</span><span>保證金 ${esc(marginText(tr))}</span><span>持倉 ${esc(hold)}</span><span>${esc(tr.regime)}</span></div></div>`; }
     const priceText=value=>numeric(value)!==null?`$${numeric(value).toFixed(2)}`:'-';
     const pctText=value=>numeric(value)!==null?`${numeric(value)>=0?'+':''}${numeric(value).toFixed(2)}%`:'-';
     function renderMarketPrice(data){
@@ -928,7 +1035,9 @@
       updatePageTitle(winRate);
       const basisLabel=d.basis==='200u'?'（200U 基準）':'';$('pnlLabel').textContent=`區間淨損益${basisLabel}`;$('pnlHeader').textContent=d.basis==='200u'?'PnL（200U）':'PnL';
       $('tradeCount').textContent=s.trades??'-'; $('winRate').textContent=winRate===null?'-':`${winRate.toFixed(1)}%`; $('pnl').textContent=money(s.pnl); $('pnl').className=pnl!==null?(pnl>=0?'profit':'loss'):''; $('positionCount').textContent=(d.positions||[]).length;
-      $('trades').innerHTML=(d.trades||[]).slice().reverse().map(tradeHtml).join('')||'<tr><td colspan="9" class="empty">目前沒有符合條件的交易</td></tr>';
+      const reversedTrades=(d.trades||[]).slice().reverse();
+      $('trades').innerHTML=reversedTrades.map(tradeHtml).join('')||'<tr><td colspan="9" class="empty">目前沒有符合條件的交易</td></tr>';
+      if($('tradesMobile'))$('tradesMobile').innerHTML=reversedTrades.map(tradeMobileHtml).join('')||'<div class="empty">目前沒有符合條件的交易</div>';
       [...document.querySelectorAll('[data-trade]')].forEach(row=>row.addEventListener('click',()=>{ const tr=(d.trades||[]).find(x=>x.id===row.dataset.trade); if(tr) showTrade(tr,true); }));
       const st=d.state||{}; renderPositions(d.positions||[],state.signal?.positions||[]); $('updated').textContent=`更新 ${shortTime(d.server_time_display)} Asia/Taipei`; draw(); renderChartCoverage(d); renderHealth(st,d);
     }
@@ -1042,8 +1151,8 @@
       loadEdge(selection.source);
       loadSignal(selection.source);
       loadGkMargin();
+      loadV96Shadow();
       if($('strategyResearch').open){loadLowvol();loadStack();}
-      if($('v96ShadowPanel').open){loadV96Shadow();}
       try{
         const query=`source=${encodeURIComponent(selection.source)}&start=${encodeURIComponent(selection.startDate)}&end=${encodeURIComponent(selection.endDate)}&side=${selection.side}&basis=${selection.basis}`;
         const dataPromise=fetch(`/api/data?${query}`,{cache:'no-store'}).then(async r=>({r,body:await r.json()}));
@@ -1090,6 +1199,22 @@
       $('startDate').min=min;$('startDate').max=max;$('endDate').min=min;$('endDate').max=max;
       $('startDate').value=start;$('endDate').value=end;$('startDate').max=end;$('endDate').min=start;
       $('dateRangeHint').textContent=`最早可選：${min}（台北）｜績效依出場日`;$('dateRangeHint').title=`此資料來源可選 ${min} 至 ${max}；已平倉交易績效依實際出場日歸屬，進行中交易依進場日顯示。`;
+      syncToolbarUI();
+    }
+    function syncToolbarUI(){
+      const preset=$('days').value||'30',isLive=state.source==='live';
+      const badge=$('modeBadge');
+      if(badge){badge.textContent=isLive?'LIVE 實盤':'BACKTEST 回測';badge.className=`mode-badge ${isLive?'is-live':'is-backtest'}`;}
+      $('mainToolbar').classList.toggle('show-custom-date',preset==='custom');
+      document.querySelectorAll('#quickDays button').forEach(btn=>btn.classList.toggle('is-active',btn.dataset.days===preset));
+      const sumEl=$('mobileFilterSummary');
+      if(sumEl){
+        const srcTxt=isLive?'實戰':'回測';
+        const daysMap={'7':'7天','30':'30天','90':'90天','180':'半年','365':'1年','custom':`${state.startDate.slice(5)}~${state.endDate.slice(5)}`};
+        const sideMap={ALL:'全部',L:'做多',S:'做空'};
+        const basisTxt=state.basis==='200u'?' · 200U':'';
+        sumEl.textContent=`${srcTxt} · ${daysMap[preset]||preset} · ${sideMap[state.side]||state.side}${basisTxt}`;
+      }
     }
     async function loadMeta(){
       const res=await fetch('/api/meta',{cache:'no-store'}), meta=await res.json();
@@ -1107,16 +1232,38 @@
       if(start>end){setError('結束日期不可早於開始日期。');return;}
       if(bounds.min_date&&start<bounds.min_date){setError(`開始日期不能早於最早可選日 ${bounds.min_date}。`);return;}
       if(bounds.max_date&&end>bounds.max_date){setError(`結束日期不能晚於最新可選日 ${bounds.max_date}。`);return;}
-      state.startDate=start;state.endDate=end;state.dateRanges[state.source]={startDate:start,endDate:end,preset:$('days').value||'custom'};load(true);
+      state.startDate=start;state.endDate=end;state.dateRanges[state.source]={startDate:start,endDate:end,preset:$('days').value||'custom'};
+      syncToolbarUI();
+      if(window.innerWidth<=600){$('mainToolbar').classList.remove('is-open');$('mobileFilterToggle').setAttribute('aria-expanded','false');$('mobileFilterToggle').textContent='篩選 ▾';}
+      load(true);
     });
-    $('days').addEventListener('change',e=>{const preset=e.target.value;if(preset==='custom')return;const bounds=state.sourceBounds[state.source]||{},min=bounds.min_date||todayTaipei(),end=bounds.max_date||todayTaipei(),days=Number(preset);let start=shiftDate(end,1-days);if(start<min)start=min;state.startDate=start;state.endDate=end;state.dateRanges[state.source]={startDate:start,endDate:end,preset};$('startDate').min=min;$('startDate').max=end;$('endDate').min=start;$('endDate').max=end;$('startDate').value=start;$('endDate').value=end;load(true);});
-    $('startDate').addEventListener('change',e=>{if(e.target.value){$('days').value='custom';$('endDate').min=e.target.value;if($('endDate').value<e.target.value)$('endDate').value=e.target.value;}});
-    $('endDate').addEventListener('change',e=>{if(e.target.value){$('days').value='custom';$('startDate').max=e.target.value;if($('startDate').value>e.target.value)$('startDate').value=e.target.value;}});
+    document.querySelectorAll('#quickDays button').forEach(btn=>btn.addEventListener('click',()=>{
+      const val=btn.dataset.days;
+      $('days').value=val;
+      syncToolbarUI();
+      if(val!=='custom')$('days').dispatchEvent(new Event('change'));
+    }));
+    $('mobileFilterToggle').addEventListener('click',()=>{
+      const open=$('mainToolbar').classList.toggle('is-open');
+      $('mobileFilterToggle').setAttribute('aria-expanded',open?'true':'false');
+      $('mobileFilterToggle').textContent=open?'收起 ▴':'篩選 ▾';
+    });
+    $('mobileRefresh').addEventListener('click',()=>load(false));
+    document.querySelectorAll('#analysisTabs .analysis-tab').forEach(tab=>tab.addEventListener('click',()=>{
+      const target=tab.dataset.tab;
+      document.querySelectorAll('#analysisTabs .analysis-tab').forEach(b=>{const active=b.dataset.tab===target;b.classList.toggle('is-active',active);b.setAttribute('aria-selected',active?'true':'false');});
+      document.querySelectorAll('#analysis .analysis-card[data-tab-group]').forEach(card=>{card.dataset.tabHidden=card.dataset.tabGroup===target?'false':'true';});
+      if(state.analysis)requestAnimationFrame(()=>renderAnalysis(state.analysis));
+    }));
+    $('days').addEventListener('change',e=>{const preset=e.target.value;syncToolbarUI();if(preset==='custom')return;const bounds=state.sourceBounds[state.source]||{},min=bounds.min_date||todayTaipei(),end=bounds.max_date||todayTaipei(),days=Number(preset);let start=shiftDate(end,1-days);if(start<min)start=min;state.startDate=start;state.endDate=end;state.dateRanges[state.source]={startDate:start,endDate:end,preset};$('startDate').min=min;$('startDate').max=end;$('endDate').min=start;$('endDate').max=end;$('startDate').value=start;$('endDate').value=end;syncToolbarUI();load(true);});
+    $('startDate').addEventListener('change',e=>{if(e.target.value){$('days').value='custom';syncToolbarUI();$('endDate').min=e.target.value;if($('endDate').value<e.target.value)$('endDate').value=e.target.value;}});
+    $('endDate').addEventListener('change',e=>{if(e.target.value){$('days').value='custom';syncToolbarUI();$('startDate').max=e.target.value;if($('startDate').value>e.target.value)$('startDate').value=e.target.value;}});
     $('source').addEventListener('change',e=>{state.source=e.target.value;setDateRangeForSource(state.source);load(true);});
-    $('side').addEventListener('change',e=>{state.side=e.target.value;load(true);});
-    $('basis').addEventListener('change',e=>{state.basis=e.target.value;load(false);});
+    $('side').addEventListener('change',e=>{state.side=e.target.value;syncToolbarUI();load(true);});
+    $('basis').addEventListener('change',e=>{state.basis=e.target.value;syncToolbarUI();load(false);});
     $('refresh').addEventListener('click',()=>load(false));
     document.querySelector('.section-nav a[href="#edgeHealth"]').addEventListener('click',()=>{$('edgeHealth').open=true;});
+    document.querySelector('.section-nav a[href="#gkMargin"]').addEventListener('click',()=>{$('gkMargin').open=true;});
     document.querySelector('.section-nav a[href="#v96ShadowPanel"]').addEventListener('click',()=>{$('v96ShadowPanel').open=true;});
     $('edgeHealth').addEventListener('toggle',()=>{
       const v=state.edge?.v29;
