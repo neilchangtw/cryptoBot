@@ -961,9 +961,9 @@
         const ent=Date.parse(tr.entry_time_utc||''), ext=Date.parse(tr.exit_time_utc||'');
         return (Number.isFinite(ent)&&ent>=chartStart&&ent<=chartEnd)||(Number.isFinite(ext)&&ext>=chartStart&&ext<=chartEnd);
       });
-      const prices=candles.flatMap(c=>[Number(c.high)||Number(c.close),Number(c.low)||Number(c.close)]);
+      const prices=candles.flatMap(c=>[numeric(c.high)??numeric(c.close),numeric(c.low)??numeric(c.close)]).filter(v=>v!==null&&v>0);
       if(liveValid&&!state.marketPrice?.stale&&candles[candles.length-1]?.closed===false)prices.push(livePrice);
-      visibleTrades.forEach(tr=>{ if(Number.isFinite(Number(tr.entry_price))) prices.push(Number(tr.entry_price)); if(Number.isFinite(Number(tr.exit_price))) prices.push(Number(tr.exit_price)); });
+      visibleTrades.forEach(tr=>{ const ep=numeric(tr.entry_price),xp=numeric(tr.exit_price); if(ep!==null&&ep>0) prices.push(ep); if(xp!==null&&xp>0) prices.push(xp); });
       let hi=Math.max(...prices), lo=Math.min(...prices), span=hi-lo || 1; hi+=span*.05; lo-=span*.05; span=hi-lo;
       // K 線 timestamp 是開盤時間；以每根 1h K 線的中心繪圖，讓實際成交時間落在該根 K 線收盤邊界。
       const x = ms => pad.l + ((ms-chartStart)/(chartEnd-chartStart || 1))*w;
