@@ -531,7 +531,7 @@
     <div id="drawerBody" class="drawer-section">讀取中…</div>
   </aside>
   <script>
-    const state = { source:'live', side:'ALL', basis:'actual', edge:null, sourceBounds:{}, dateRanges:{}, startDate:'', endDate:'', data:null, analysis:null, signal:null, marketPrice:null, marketPricePending:false, highlightedTradeId:null, hits:[], analysisHits:[], gkHits:[], gkTradeHits:[], view:null, gesture:null, dragged:false, loading:false, pendingLoad:false, pendingResetView:false, appliedSelection:null, viewFrame:0, pendingView:null };
+    const state = { source:'live', side:'ALL', basis:'actual', edge:null, v96:null, sourceBounds:{}, dateRanges:{}, startDate:'', endDate:'', data:null, analysis:null, signal:null, marketPrice:null, marketPricePending:false, highlightedTradeId:null, hits:[], analysisHits:[], gkHits:[], gkTradeHits:[], view:null, gesture:null, dragged:false, loading:false, pendingLoad:false, pendingResetView:false, appliedSelection:null, viewFrame:0, pendingView:null };
     const $ = id => document.getElementById(id);
     const money = value => { const number=numeric(value); return number===null?'-':`${number>=0?'+':''}$${number.toFixed(2)}`; };
     const numeric = value => { if(value==null||String(value).trim()==='')return null; const number=Number(value); return Number.isFinite(number)?number:null; };
@@ -787,6 +787,7 @@
       if(request===v96Request)preserveReadingPosition(()=>renderV96Shadow(payload));
     }
     function renderV96Shadow(p){
+      state.v96=p||null;
       const now=$('v96Now'),ledger=$('v96Ledger'),recent=$('v96Recent'),gatesEl=$('v96Gates'),pills=$('v96SummaryPills');
       const envCap=numeric(p.env_capital),capTxt=envCap===null?'-':`$${envCap.toFixed(0)}`;
       const envRp=numeric(p.env_risk_pct)??3,envG1=numeric(p.env_trend_g1)??0.28;
@@ -803,19 +804,31 @@
         gatesEl.innerHTML='<div class="signal-empty">等待第一根整點收盤寫入進場條件。</div>';
         return;
       }
-      const pos=p.positions||[];
+      const rawPos=p.positions||[],livePx=numeric(state.marketPrice?.price);
+      const useLivePx=rawPos.length>0&&livePx!==null&&livePx>0;
+      const pos=useLivePx?rawPos.map(x=>{
+        const q=numeric(x.qty)||0,avg=numeric(x.avg_price)||0,sg=x.side==='S'?-1:1;
+        return {...x,unrealized:sg*q*(livePx-avg),notional:q*livePx};
+      }):rawPos;
+      const baseUpnl=numeric(p.unrealized)||0;
+      const dispUpnl=useLivePx?pos.reduce((s,x)=>s+(numeric(x.unrealized)||0),0):baseUpnl;
+      const dispWallet=numeric(p.wallet)||0;
+      const dispEq=useLivePx?(dispWallet+dispUpnl):(numeric(p.equity)||0);
+      const dispNet=useLivePx?((numeric(p.net_total)||0)+(dispUpnl-baseUpnl)):(numeric(p.net_total)||0);
+      const dispRet=useLivePx?(dispNet/Math.max(numeric(p.capital_base)||1,1)*100):(numeric(p.ret_pct)||0);
       if(pills){
-        const pnlCls=(Number(p.net_total)||0)>=0?'is-green':'is-red';
+        const pnlCls=dispNet>=0?'is-green':'is-red';
         const posTxt=pos.length?`持倉 ${pos.length} 筆`:'空手待命';
-        pills.innerHTML=`<span class="fold-pill ${pnlCls}">${money(p.net_total)}（${p.ret_pct>=0?'+':''}${Number(p.ret_pct).toFixed(1)}%）</span><span class="fold-pill ${pos.length?'is-yellow':''}">${posTxt}</span><span class="fold-pill">${esc(fmtRp(actRp))}% · g1=${actG1.toFixed(2)}</span>`;
+        pills.innerHTML=`<span class="fold-pill ${pnlCls}">${money(dispNet)}（${dispRet>=0?'+':''}${dispRet.toFixed(1)}%）</span><span class="fold-pill ${pos.length?'is-yellow':''}">${posTxt}</span><span class="fold-pill">${esc(fmtRp(actRp))}% · g1=${actG1.toFixed(2)}</span>`;
       }
-      $('v96Updated').textContent=`最新 K 線 ${p.last_bar||'-'}（ETH ${p.last_close!=null?`$${Number(p.last_close).toFixed(2)}`:'-'}）｜起跑 ${p.started_at||'-'}`;
+      const hdrPx=useLivePx?livePx:p.last_close;
+      $('v96Updated').textContent=`最新 K 線 ${p.last_bar||'-'}（ETH ${hdrPx!=null?`$${Number(hdrPx).toFixed(2)}`:'-'}${useLivePx?' 即時':''}）｜起跑 ${p.started_at||'-'}`;
       const qTxt=p.q20_rank==null?'N/A':`${Number(p.q20_rank).toFixed(1)}（${p.q20_paused?'暫停':'允許'}）`;
       const sTxt=p.trend_s==null?'待 08:00':Number(p.trend_s).toFixed(2);
       const rvTxt=p.trend_rv20==null?'N/A':`${(Number(p.trend_rv20)*100).toFixed(1)}%`;
       const capDiff=Math.abs((numeric(p.env_capital)||0)-(numeric(p.capital_base)||0))>=0.01?` → ${capTxt}（下整點）`:'';
       const rpDiff=Math.abs(envRp-actRp)>=0.005?` → ${fmtRp(envRp)}%（下整點）`:'';
-      now.innerHTML=`<h3>現在狀態與信號</h3><div class="edge-big"><b class="text-${p.net_total>=0?'green':'red'}">${money(p.net_total)}</b><span>報酬 ${p.ret_pct>=0?'+':''}${Number(p.ret_pct).toFixed(2)}%｜MDD ${Number(p.max_mdd_pct).toFixed(2)}%</span></div><div class="v96-kv"><div class="v96-kv-item"><span>模擬權益</span><b>$${Number(p.equity).toFixed(2)}</b></div><div class="v96-kv-item"><span>錢包 / 浮盈</span><b>$${Number(p.wallet).toFixed(2)} / ${money(p.unrealized)}</b></div><div class="v96-kv-item"><span>本金基準</span><b>$${Number(p.capital_base).toFixed(0)}${esc(capDiff)}</b></div><div class="v96-kv-item"><span>風險倍率</span><b>${esc(fmtRp(actRp))}% · g1=${actG1.toFixed(4)}${esc(rpDiff)}</b></div><div class="v96-kv-item"><span>Q20W30 排名</span><b>${esc(qTxt)}</b></div><div class="v96-kv-item"><span>日線 TSMOM</span><b>s=${esc(sTxt)} · 波動 ${esc(rvTxt)}（${p.trend_in_pos?'多頭':'空手'}）</b></div></div>`;
+      now.innerHTML=`<h3>現在狀態與信號</h3><div class="edge-big"><b class="text-${dispNet>=0?'green':'red'}">${money(dispNet)}</b><span>報酬 ${dispRet>=0?'+':''}${dispRet.toFixed(2)}%｜MDD ${Number(p.max_mdd_pct).toFixed(2)}%</span></div><div class="v96-kv"><div class="v96-kv-item"><span>模擬權益</span><b>$${dispEq.toFixed(2)}</b></div><div class="v96-kv-item"><span>錢包 / 浮盈</span><b>$${dispWallet.toFixed(2)} / ${money(dispUpnl)}</b></div><div class="v96-kv-item"><span>本金基準</span><b>$${Number(p.capital_base).toFixed(0)}${esc(capDiff)}</b></div><div class="v96-kv-item"><span>風險倍率</span><b>${esc(fmtRp(actRp))}% · g1=${actG1.toFixed(4)}${esc(rpDiff)}</b></div><div class="v96-kv-item"><span>Q20W30 排名</span><b>${esc(qTxt)}</b></div><div class="v96-kv-item"><span>日線 TSMOM</span><b>s=${esc(sTxt)} · 波動 ${esc(rvTxt)}（${p.trend_in_pos?'多頭':'空手'}）</b></div></div>`;
       const st=p.stats||{};
       const legRow=(name,pnl,cnt)=>`<div class="edge-item"><span></span><b>${name}</b><strong class="${(Number(pnl)||0)>=0?'text-green':'text-red'}">${money(pnl)}</strong><small>${cnt} 筆</small></div>`;
       const posHtml=pos.length?pos.map(x=>`<div class="edge-item"><span></span><b>${esc(x.label)} ${Number(x.qty).toFixed(3)} ETH</b><strong class="${(Number(x.unrealized)||0)>=0?'text-green':'text-red'}">${money(x.unrealized)}</strong><small>均價 $${Number(x.avg_price).toFixed(2)}｜名目 $${Number(x.notional).toFixed(0)}｜止損 $${Number(x.stop_px).toFixed(2)}（${esc(x.stop_mode)}）${x.next_add?`｜下層 ${esc(x.next_add)}`:''}</small></div>`).join(''):'<div class="edge-sub">目前空手待命中</div>';
@@ -996,7 +1009,15 @@
       const times=[data.exchange_time_display?`成交 ${data.exchange_time_display}（台北）`:null,data.updated_at_display?`頁面抓取 ${data.updated_at_display}（台北）`:null].filter(Boolean).join('｜');
       const stale=Boolean(data.stale);card.classList.toggle('is-stale',stale);card.classList.remove('is-unavailable');
       meta.textContent=stale?`資料延遲，顯示上次行情｜${times}${data.error?`｜${data.error}`:''}`:times||'行情已更新';
-      if(state.data)draw();
+      if(state.data){
+        draw();
+        if(state.source==='live'&&((state.data.positions||[]).length||(state.signal?.positions||[]).length)){
+          renderPositions(state.data.positions||[],state.signal?.positions||[]);
+        }
+      }
+      if(state.v96?.status==='ok'&&(state.v96.positions||[]).length){
+        renderV96Shadow(state.v96);
+      }
     }
     async function loadMarketPrice(){
       if(state.marketPricePending)return;state.marketPricePending=true;
@@ -1016,7 +1037,24 @@
       const details=new Map((detailPositions||[]).map(position=>[String(position.id),position])),merged=[];
       (basePositions||[]).forEach(base=>{const detail=details.get(String(base.id))||{},position={...detail,...base};Object.keys(detail).forEach(key=>{if(position[key]==null&&detail[key]!=null)position[key]=detail[key];});merged.push(position);details.delete(String(base.id));});
       details.forEach(position=>merged.push(position));
-      $('positions').innerHTML=merged.map(p=>{const pnl=numeric(p.unrealized_pnl_usd),pnlPct=numeric(p.unrealized_pnl_pct),pnlClass=pnl!==null?pnl>=0?'profit':'loss':'',safePrice=p.safenet_price??p.stop_price,tpDistance=positionDistance(p.current_price,p.tp_price,p.side),safeDistance=positionDistance(p.current_price,safePrice,p.side,true),direction=p.direction||(p.side==='L'?'Long':'Short'),priceState=p.price_time_display?`現價 ${esc(p.price_time_display)}（${p.price_is_closed?'已收盤':'形成中'}）`:'唯讀同步';return `<div class="position-card"><div class="position-header"><b class="${p.side==='L'?'profit':'status-warn'}">${esc(direction)}｜持倉中</b><span class="position-status">${priceState}</span></div><div class="position-grid">${positionMetric('Trade ID',p.id)}${positionMetric('進場成交',p.entry_time_display||'-')}${positionMetric('訊號 K 棒',p.entry_signal_time_display||'-')}${positionMetric('保證金',marginText(p))}${positionMetric('進場價格',priceText(p.entry_price))}${positionMetric('現在價格',priceText(p.current_price))}${positionMetric('估算浮動 PnL（未計費用／資金費）',pnl!==null?money(pnl):'-',pnlClass)}${positionMetric('浮動報酬（價格變動）',pctText(pnlPct),pnlClass)}${positionMetric('TP 價格',priceText(p.tp_price), 'status-ok')}${positionMetric('SafeNet／SL',priceText(safePrice),'status-warn')}${positionMetric('距 TP（依現價）',pctText(tpDistance??(p.current_price==null?p.distance_tp_pct:null)))}${positionMetric('距 SafeNet（依現價）',pctText(safeDistance??(p.current_price==null?p.distance_safenet_pct:null)))}${positionMetric('MaxHold',p.max_hold_bars!=null?`${p.hold_bars??0}/${p.max_hold_bars} 根`:`${p.hold_bars??0} 根`)}${positionMetric('預估最晚出場',p.max_hold_due_display||'-')}${positionMetric('出場時間',p.actual_exit_time_display||'尚未出場')}${positionMetric('Regime',p.entry_regime||'NA')}${positionMetric('MFE／MAE',`${pctText(p.mfe_pct)}／${pctText(p.mae_pct)}`)}</div>${p.hold_status?`<div class="position-note">${esc(p.hold_status)}${p.extension_active?'｜延長期 BE（保本）出場仍有效':''}</div>`:''}</div>`;}).join('')||'<div class="empty">目前沒有持倉</div>';
+      const livePx=state.source==='live'?numeric(state.marketPrice?.price):null;
+      const liveTime=state.marketPrice?.exchange_time_display||state.marketPrice?.updated_at_display||'';
+      const liveStale=Boolean(state.marketPrice?.stale);
+      $('positions').innerHTML=merged.map(p=>{
+        const entry=numeric(p.entry_price),qty=numeric(p.qty);
+        const useLive=livePx!==null&&livePx>0&&entry!==null&&entry>0;
+        const curPrice=useLive?livePx:numeric(p.current_price);
+        const sg=p.side==='L'?1:-1;
+        const pnlPct=useLive?(sg*(curPrice-entry)/entry*100):numeric(p.unrealized_pnl_pct);
+        const pnl=(useLive&&qty!==null)?(sg*(curPrice-entry)*qty):numeric(p.unrealized_pnl_usd);
+        const pnlClass=pnl!==null?(pnl>=0?'profit':'loss'):(pnlPct!==null?(pnlPct>=0?'profit':'loss'):'');
+        const safePrice=p.safenet_price??p.stop_price;
+        const tpDistance=positionDistance(curPrice,p.tp_price,p.side);
+        const safeDistance=positionDistance(curPrice,safePrice,p.side,true);
+        const direction=p.direction||(p.side==='L'?'Long':'Short');
+        const priceState=useLive?`即時現價 ${esc(liveTime.slice(5)||'已連動')}（${liveStale?'延遲':'5s 即時連動'}）`:(p.price_time_display?`現價 ${esc(p.price_time_display)}（${p.price_is_closed?'已收盤':'形成中'}）`:'唯讀同步');
+        return `<div class="position-card"><div class="position-header"><b class="${p.side==='L'?'profit':'status-warn'}">${esc(direction)}｜持倉中</b><span class="position-status">${priceState}</span></div><div class="position-grid">${positionMetric('Trade ID',p.id)}${positionMetric('進場成交',p.entry_time_display||'-')}${positionMetric('訊號 K 棒',p.entry_signal_time_display||'-')}${positionMetric('保證金',marginText(p))}${positionMetric('進場價格',priceText(entry))}${positionMetric('現在價格',priceText(curPrice))}${positionMetric('估算浮動 PnL（未計費用／資金費）',pnl!==null?money(pnl):'-',pnlClass)}${positionMetric('浮動報酬（價格變動）',pctText(pnlPct),pnlClass)}${positionMetric('TP 價格',priceText(p.tp_price),'status-ok')}${positionMetric('SafeNet／SL',priceText(safePrice),'status-warn')}${positionMetric('距 TP（依現價）',pctText(tpDistance??(curPrice==null?p.distance_tp_pct:null)))}${positionMetric('距 SafeNet（依現價）',pctText(safeDistance??(curPrice==null?p.distance_safenet_pct:null)))}${positionMetric('MaxHold',p.max_hold_bars!=null?`${p.hold_bars??0}/${p.max_hold_bars} 根`:`${p.hold_bars??0} 根`)}${positionMetric('預估最晚出場',p.max_hold_due_display||'-')}${positionMetric('出場時間',p.actual_exit_time_display||'尚未出場')}${positionMetric('Regime',p.entry_regime||'NA')}${positionMetric('MFE／MAE',`${pctText(p.mfe_pct)}／${pctText(p.mae_pct)}`)}</div>${p.hold_status?`<div class="position-note">${esc(p.hold_status)}${p.extension_active?'｜延長期 BE（保本）出場仍有效':''}</div>`:''}</div>`;
+      }).join('')||'<div class="empty">目前沒有持倉</div>';
     }
     function renderChartCoverage(d){
       const candles=d.candles||[],selection=state.appliedSelection||{startDate:state.startDate,endDate:state.endDate};
@@ -1054,6 +1092,7 @@
       sides.innerHTML=['L','S'].map(side=>{const info=(payload.sides||{})[side]||{},canOpen=Boolean(info.can_open),label=side==='L'?'Long 做多':'Short 做空',gates=Array.isArray(info.gates)?info.gates:[],blocked=(info.blocked_by||[]).filter(Boolean);return `<article class="signal-card ${canOpen?'can-open':'blocked'}"><div class="signal-header"><h3>${label}</h3><strong class="signal-verdict ${canOpen?'profit':'loss'}">${canOpen?'✅ 可開單':'❌ 暫不開單'}</strong></div><div class="gate-list">${gates.map(g=>`<div class="gate-row ${g.ok?'ok':'fail'}"><span class="gate-mark">${g.ok?'✓':'✕'}</span><b class="gate-label">${esc(g.label)}</b><span class="gate-detail">${esc(g.detail)}</span></div>`).join('')}</div>${blocked.length?`<div class="signal-blocked">卡住：${esc(blocked.join('、'))}</div>`:'<div class="signal-blocked status-ok">所有方向條件已通過</div>'}</article>`;}).join('');
       const riskCards=['L','S'].map(side=>{const info=(payload.sides||{})[side]||{},r=info.risk||{},label=side==='L'?'Long 風控':'Short 風控',pnl=Number(r.monthly_pnl),lossUsed=Math.max(0,-pnl),lossLimit=Math.abs(Number(r.monthly_loss_cap)||0);return `<article class="risk-card"><h3>${label}</h3><dl class="risk-list"><dt>月虧損</dt><dd class="${pnl>0?'profit':pnl<0?'loss':''}">${esc(money(pnl))}／${esc(money(r.monthly_loss_cap))}</dd><dt>月進場</dt><dd>${esc(`${r.monthly_entries??0}／${r.monthly_entry_cap??0}`)}</dd><dt>持倉</dt><dd>${esc(`${r.positions??0}／${r.position_cap??0}`)}</dd><dt>出場冷卻</dt><dd>${r.cooldown_remaining?esc(`${r.cooldown_remaining}h／${r.cooldown_bars}h`):'已解除'}</dd></dl>${riskMeter('月虧損使用率',lossUsed,lossLimit,`${money(pnl)}／${money(r.monthly_loss_cap)}`)}${riskMeter('月進場使用率',Number(r.monthly_entries)||0,Number(r.monthly_entry_cap)||0,`${r.monthly_entries??0}/${r.monthly_entry_cap??0}`)}${riskMeter('持倉使用率',Number(r.positions)||0,Number(r.position_cap)||0,`${r.positions??0}/${r.position_cap??0}`)}</article>`;});
       const globalBlocks=payload.global_blocks||[];riskCards.push(`<article class="risk-card"><h3>全域風控</h3><dl class="risk-list"><dt>日虧損</dt><dd>${esc(money(payload.daily_pnl))}／${esc(money(payload.daily_loss_limit))}</dd><dt>連虧筆數</dt><dd>${esc(payload.consecutive_losses??0)}</dd><dt>連虧冷卻</dt><dd>${payload.consecutive_cooldown_remaining?esc(`${payload.consecutive_cooldown_remaining}h`):'未冷卻'}</dd><dt>手動暫停</dt><dd class="${payload.paused?'status-warn':'status-ok'}">${payload.paused?'已暫停':'未暫停'}</dd><dt>全域阻擋</dt><dd class="${globalBlocks.length?'status-warn':'status-ok'}">${esc(globalBlocks.length?globalBlocks.join('、'):'無')}</dd></dl></article>`);risk.innerHTML=riskCards.join('');
+      if(state.data&&state.source==='live')renderPositions(state.data.positions||[],payload.positions||[]);
     }
     function renderCalendar(daily){ const root=$('calendarHeatmap'),summary=$('calendarSummary'); if(!daily?.length){root.innerHTML='<div class="signal-empty">目前沒有每日平倉 PnL 資料。</div>';summary.textContent='';return;} const byDay=new Map(daily.map(item=>[String(item.period),item])),periods=daily.map(item=>String(item.period)).sort(),startParts=periods[0].split('-').map(Number),endParts=periods[periods.length-1].split('-').map(Number),start=new Date(Date.UTC(startParts[0],startParts[1]-1,startParts[2])),end=new Date(Date.UTC(endParts[0],endParts[1]-1,endParts[2])),startOffset=(start.getUTCDay()+6)%7,totalDays=Math.round((end-start)/86400000)+1,maxAbs=Math.max(1,...daily.map(item=>Math.abs(Number(item.pnl)||0)));let cells='';for(let i=0;i<startOffset+totalDays;i++){if(i<startOffset){cells+='<span aria-hidden="true"></span>';continue;}const date=new Date(start.getTime()+(i-startOffset)*86400000),key=date.toISOString().slice(0,10),item=byDay.get(key),day=date.getUTCDate();if(!item){cells+=`<span class="calendar-cell" aria-label="${key} 無交易"><strong>${day}</strong></span>`;continue;}const pnl=Number(item.pnl)||0,heat=(.22+.78*Math.abs(pnl)/maxAbs).toFixed(2),kind=pnl>=0?'profit':'loss';cells+=`<span class="calendar-cell ${kind}" style="--heat:${heat}" title="${esc(`${key}｜${money(pnl)}｜${item.trades||0} 筆`)}" aria-label="${esc(`${key} ${money(pnl)} ${item.trades||0} 筆`)}"><strong>${day}</strong><small>${esc(money(pnl))}</small></span>`;}root.innerHTML=`<div class="calendar-head"><span>${esc(periods[0])} → ${esc(periods[periods.length-1])}</span><span>綠＝獲利　紅＝虧損　灰＝無平倉</span></div><div class="calendar-weekdays"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div><div class="calendar-grid">${cells}</div>`;const total=daily.reduce((sum,item)=>sum+(Number(item.pnl)||0),0),wins=daily.reduce((sum,item)=>sum+(Number(item.wins)||0),0),trades=daily.reduce((sum,item)=>sum+(Number(item.trades)||0),0);summary.textContent=`${daily.length} 個有平倉的交易日｜${trades} 筆交易｜勝率 ${trades?(wins/trades*100).toFixed(1):'0.0'}%｜合計 ${money(total)}。點擊或滑過日期可查看當日 PnL。`; }
     function renderNoTradeReasons(data){ const root=$('noTradeReasons'),summary=$('noTradeSummary'); if(!data){root.innerHTML='<div class="signal-empty">目前沒有 bar snapshot，無法統計歷史未開單原因。</div>';summary.textContent='';return;} const sides=state.side==='ALL'?['L','S']:[state.side],labels={L:'Long 做多',S:'Short 做空'};root.innerHTML=sides.map(side=>{const item=data[side]||{},rows=item.reasons||[],max=Math.max(1,...rows.map(row=>Number(row.count)||0));return `<div class="no-trade-side"><h4>${labels[side]}｜${item.blocked_bars||0} 次未開單／${item.sample_bars||0} 根快照</h4>${rows.length?rows.map(row=>`<div class="no-trade-row"><span class="no-trade-label">${esc(row.label)}</span><div class="no-trade-track"><div class="no-trade-fill" style="width:${Math.max(1,(Number(row.count)||0)/max*100).toFixed(1)}%"></div></div><b class="no-trade-count">${Number(row.count)||0} 次</b></div>`).join(''):'<div class="signal-empty">沒有未開單資料</div>'}</div>`;}).join('');const notes=sides.map(side=>data[side]?.note).filter(Boolean);summary.textContent=notes[0]||'統計範圍依目前日期與方向篩選。'; }
