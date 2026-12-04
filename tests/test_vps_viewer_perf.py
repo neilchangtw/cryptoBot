@@ -146,6 +146,48 @@ class TestVpsViewerPerf(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
+    def test_klines_and_signal_refresh_across_hour_boundary(self):
+        store = vps_viewer.DataStore(allow_network=True)
+        # 假設現在是 17:00:10（timestamp 剛好跨整點），快取是 20 秒前 16:59:50
+        now_ts = 1796374810.0  # 整點 + 10 秒 (1796374800 % 3600 == 0)
+        cached_ts = now_ts - 20.0  # 上一小時 59:50
+        key = ("live", None, None)
+        old_rows = [{"time_ms": 1796371200000, "close": 1540.0}]
+        store._klines_cache[key] = (cached_ts, old_rows)
+        bg_kline = threading.Event()
+
+        def fake_kline_sync(source, start_ms, end_ms, cache_key):
+            bg_kline.set()
+            return old_rows
+
+        with mock.patch.object(vps_viewer.time, "time", return_value=now_ts), \
+             mock.patch.object(store, "_load_klines_sync", side_effect=fake_kline_sync):
+            out = store.klines("live")
+            self.assertEqual(out, old_rows)
+            # 雖然只差 20 秒（< 60s TTL），但因跨整點必須立即觸發背景刷新
+            self.assertTrue(bg_kline.wait(timeout=1.0))
+
+        # 同理 signal 跨整點也應立即回傳 stale=True 並觸發背景刷新
+        store._signal_cache = (cached_ts, {"evaluated_bar_time": "16:00", "stale": False}, vps_viewer._mtime(vps_viewer.STATE_PATH))
+        bg_sig = threading.Event()
+        with mock.patch.object(vps_viewer.time, "time", return_value=now_ts), \
+             mock.patch.object(store, "_compute_signal_sync", side_effect=lambda: (bg_sig.set(), {"stale": False})[1]):
+            res = store.signal()
+            self.assertTrue(res["stale"])
+            self.assertTrue(bg_sig.wait(timeout=1.0))
+
+    def test_state_includes_taipei_updated_at_display(self):
+        store = vps_viewer.DataStore(allow_network=False)
+        with tempfile.TemporaryDirectory() as td:
+            sp = Path(td) / "eth_state_live.json"
+            sp.write_text(json.dumps({"positions": {}, "last_bar_time": "2026-12-04 16:00"}), encoding="utf-8")
+            with mock.patch.object(vps_viewer, "STATE_PATH", sp):
+                st = store.state()
+            self.assertTrue(st["available"])
+            self.assertIsNotNone(st["updated_at"])
+            self.assertIsNotNone(st["updated_at_display"])
+            self.assertRegex(st["updated_at_display"], r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$")
+
 
 if __name__ == "__main__":
     unittest.main()

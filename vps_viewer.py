@@ -887,9 +887,10 @@ class DataStore:
             cached = self._klines_cache.get(cache_key)
             if cached:
                 age = now - cached[0]
-                if age < KLINE_TTL_SECONDS:
+                same_hour = int(now // 3600) == int(cached[0] // 3600)
+                if age < KLINE_TTL_SECONDS and (source != "live" or same_hour):
                     return cached[1]
-                # 實戰 K 線過期時先秒回上一份有效快取，背景靜默更新，避免每次開頁卡住等 Binance
+                # 實戰 K 線過期或剛跨整點時，先秒回上一份有效快取並背景靜默更新，避免每次開頁卡住等 Binance
                 if source == "live" and self.allow_network and age < KLINE_STALE_MAX_SECONDS:
                     if cache_key not in self._kline_bg_keys:
                         self._kline_bg_keys.add(cache_key)
@@ -947,11 +948,12 @@ class DataStore:
     def state(self):
         payload, error = _read_json(STATE_PATH)
         if error:
+            mtime = _mtime(STATE_PATH)
             return {
                 "available": False,
                 "error": error if STATE_PATH.exists() else "尚未找到 eth_state_live.json",
-                "updated_at": _iso(datetime.fromtimestamp(_mtime(STATE_PATH), timezone.utc))
-                if _mtime(STATE_PATH) else None,
+                "updated_at": _iso(datetime.fromtimestamp(mtime, timezone.utc)) if mtime else None,
+                "updated_at_display": _display_time(datetime.fromtimestamp(mtime, timezone.utc)) if mtime else None,
                 "positions": [],
             }
 
@@ -987,6 +989,7 @@ class DataStore:
             "available": True,
             "error": None,
             "updated_at": _iso(datetime.fromtimestamp(updated, timezone.utc)) if updated else None,
+            "updated_at_display": _display_time(datetime.fromtimestamp(updated, timezone.utc)) if updated else None,
             "last_bar_time": payload.get("last_bar_time"),
             "positions": positions,
         }
@@ -1019,7 +1022,8 @@ class DataStore:
             state_version = _mtime(STATE_PATH)
             with self._lock:
                 cached = self._signal_cache
-                if cached and now - cached[0] < SIGNAL_TTL_SECONDS and cached[2] == state_version:
+                same_hour = cached is not None and int(now // 3600) == int(cached[0] // 3600)
+                if cached and now - cached[0] < SIGNAL_TTL_SECONDS and same_hour and cached[2] == state_version:
                     return cached[1]
 
             env = os.environ.copy()
@@ -1077,7 +1081,8 @@ class DataStore:
             cached = self._signal_cache
             if cached:
                 age = now - cached[0]
-                if age < SIGNAL_TTL_SECONDS and cached[2] == state_version:
+                same_hour = int(now // 3600) == int(cached[0] // 3600)
+                if age < SIGNAL_TTL_SECONDS and same_hour and cached[2] == state_version:
                     return cached[1]
                 if age < SIGNAL_STALE_MAX_SECONDS:
                     if not self._signal_bg_running:
