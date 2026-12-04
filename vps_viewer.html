@@ -193,7 +193,7 @@
     .chart-section-head h2 { margin:0; }
     .chart-controls { display:flex; align-items:center; gap:6px; }
     .chart-controls button { min-width:42px; min-height:40px; padding:6px 10px; font-weight:600; }
-    .chart-controls #resetChartView { min-width:72px; font-size:11px; }
+    .chart-controls #jumpLatestCandle,.chart-controls #resetChartView { min-width:64px; font-size:12px; }
     .legend { gap:9px 14px; }
     .trade-drawer { padding:20px; border-left-color:var(--line-mid); }
     .trade-drawer-backdrop { backdrop-filter:blur(2px); }
@@ -246,14 +246,14 @@
       .chart-section-head { align-items:flex-start; }
       .chart-controls { flex:none; gap:5px; }
       .chart-controls button { min-width:44px; min-height:44px; }
-      .chart-controls #resetChartView { min-width:62px; padding-inline:7px; }
+      .chart-controls #jumpLatestCandle,.chart-controls #resetChartView { min-width:54px; padding-inline:7px; font-size:11px; }
       .legend { gap:8px 12px; font-size:11px; }
       .table-wrap { max-height:380px; }
       table { min-width:760px; font-size:12px; }
       th,td { padding:9px 8px; }
       .trade-drawer { padding:calc(14px + env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom)); }
     }
-    @media (max-width:360px) { .market-price-meta { font-size:9px; } .position-grid { grid-template-columns:1fr; } .gate-row { gap:4px; } .chart-controls #resetChartView { min-width:54px; font-size:10px; } }
+    @media (max-width:360px) { .market-price-meta { font-size:9px; } .position-grid { grid-template-columns:1fr; } .gate-row { gap:4px; } .chart-controls #jumpLatestCandle,.chart-controls #resetChartView { min-width:46px; font-size:10px; } }
     @media (prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior:auto !important; transition-duration:.01ms !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; } }
     /* 策略健康度、滾動 MFE、實戰 vs 回測（2026-10 新增；窄螢幕全部單欄） */
     .edge-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.45fr) minmax(0,1.15fr); gap:12px; margin-top:10px; }
@@ -438,10 +438,10 @@
     </section>
     <div class="grid" style="margin-top:14px">
       <section class="panel chart-panel" id="marketChart" style="margin-top:0">
-        <div class="section-head chart-section-head"><h2>K 線與交易標記</h2><div class="chart-controls" role="group" aria-label="K 線圖縮放控制"><button id="zoomIn" type="button" aria-label="放大 K 線圖" title="放大">＋</button><button id="zoomOut" type="button" aria-label="縮小 K 線圖" title="縮小">−</button><button id="resetChartView" type="button" aria-label="顯示完整期間">還原</button></div></div>
+        <div class="section-head chart-section-head"><h2>K 線與交易標記</h2><div class="chart-controls" role="group" aria-label="K 線圖縮放控制"><button id="zoomIn" type="button" aria-label="放大 K 線圖" title="放大">＋</button><button id="zoomOut" type="button" aria-label="縮小 K 線圖" title="縮小">−</button><button id="jumpLatestCandle" type="button" aria-label="移到最後一根 K 線" title="移到最新 K 線">最新</button><button id="resetChartView" type="button" aria-label="顯示完整期間">還原</button></div></div>
         <div class="chart-wrap"><canvas id="chart" role="img" aria-label="ETHUSDT 一小時 K 線與實際成交進出場標記" aria-describedby="chartCoverage"></canvas></div>
         <div class="legend"><span class="l">L 開倉</span><span class="s">S 開倉</span><span class="exit">平倉</span><span class="position">持倉區間</span><span class="price">即時價格</span><span>標記：實際成交時間</span><span>虛線：未收盤 K 線</span></div>
-        <div class="sub" style="margin-top:7px">操作：滑鼠滾輪或按 ＋／− 縮放，拖曳平移；手機可拖曳或雙指縮放。按「還原」或雙擊圖表顯示完整期間。點選成交標記查看明細。<span id="zoomInfo"></span></div>
+        <div class="sub" style="margin-top:7px">操作：滑鼠滾輪或按 ＋／− 縮放，拖曳平移；手機可拖曳或雙指縮放。按「最新」移至最後一根 K 線，「還原」或雙擊顯示完整期間。點選成交標記查看明細。<span id="zoomInfo"></span></div>
         <div id="chartCoverage" class="chart-coverage" aria-live="polite"></div>
       </section>
       <aside class="panel">
@@ -910,6 +910,14 @@
       state.viewFrame=requestAnimationFrame(()=>{state.viewFrame=0;const next=state.pendingView;state.pendingView=null;if(next)setView(next.left,next.right);});
     }
     function resetView() { state.view = null; draw(); }
+    function jumpToLatest() {
+      const count = state.data?.candles?.length || 0;
+      if (!count) return;
+      const defaultSpan = window.innerWidth <= 600 ? 48 : 72;
+      const range = viewRange(), curSpan = range.right - range.left;
+      const targetSpan = (!state.view || curSpan > defaultSpan) ? Math.min(count, defaultSpan) : Math.max(minViewSpan(count), Math.min(count, curSpan));
+      setView(count - targetSpan, count);
+    }
     function zoomAt(factor, ratio=0.5) {
       const count = state.data?.candles?.length || 0;
       if (!count) return;
@@ -1360,7 +1368,7 @@
     const canvas=$('chart'), pointers=new Map();
     $('riskPnlChart').addEventListener('click',event=>{const point=localPoint($('riskPnlChart'),event);let best=null,dist=1e9;state.analysisHits.forEach(hit=>{const distance=Math.hypot(hit.x-point.x,hit.y-point.y);if(distance<hit.r&&distance<dist){best=hit;dist=distance;}});if(best){if(best.group){showAnalysisGroup(best.group);}else{const tr=(state.data?.trades||[]).find(row=>String(row.number)===String(best.number));if(tr)showTrade(tr,true);}}});
     $('gkChart').addEventListener('click',event=>{const point=localPoint($('gkChart'),event);let best=null,dist=12;(state.gkTradeHits||[]).forEach(hit=>{const d=Math.hypot(hit.x-point.x,hit.y-point.y);if(d<dist){best=hit;dist=d;}});if(best)showTrade(best.tr,true);});
-    $('zoomIn').addEventListener('click',()=>zoomAt(.8)); $('zoomOut').addEventListener('click',()=>zoomAt(1.25)); $('resetChartView').addEventListener('click',resetView);
+    $('zoomIn').addEventListener('click',()=>zoomAt(.8)); $('zoomOut').addEventListener('click',()=>zoomAt(1.25)); $('jumpLatestCandle').addEventListener('click',jumpToLatest); $('resetChartView').addEventListener('click',resetView);
     canvas.addEventListener('wheel',event=>{event.preventDefault(); const point=canvasPoint(event), chart=state.chart; if(!chart||point.x<chart.pad.l||point.x>chart.pad.l+chart.w)return; zoomAt(event.deltaY<0?.8:1.25,(point.x-chart.pad.l)/chart.w);},{passive:false});
     canvas.addEventListener('pointerdown',event=>{canvas.setPointerCapture(event.pointerId);pointers.set(event.pointerId,{x:event.clientX,y:event.clientY}); if(pointers.size===1){const point=canvasPoint(event), chart=state.chart, range=viewRange(); state.gesture={type:'pan',startX:event.clientX,baseLeft:range.left,baseRight:range.right,chartWidth:chart?.w||1,moved:false};}else if(pointers.size===2){const values=[...pointers.values()];const midX=(values[0].x+values[1].x)/2;const point=canvasPoint({clientX:midX,clientY:(values[0].y+values[1].y)/2}),chart=state.chart,range=viewRange();state.gesture={type:'pinch',startDistance:Math.hypot(values[0].x-values[1].x,values[0].y-values[1].y),centerRatio:chart?Math.max(0,Math.min(1,(point.x-chart.pad.l)/chart.w)):.5,baseLeft:range.left,baseRight:range.right};}});
     canvas.addEventListener('pointermove',event=>{if(!pointers.has(event.pointerId))return;pointers.set(event.pointerId,{x:event.clientX,y:event.clientY});const gesture=state.gesture;if(!gesture)return;if(pointers.size>=2&&gesture.type==='pinch'){const values=[...pointers.values()],distance=Math.max(1,Math.hypot(values[0].x-values[1].x,values[0].y-values[1].y)),factor=gesture.startDistance/distance,span=gesture.baseRight-gesture.baseLeft,center=gesture.baseLeft+span*gesture.centerRatio,nextSpan=span*factor;gesture.moved=Math.abs(factor-1)>.02;scheduleView(center-nextSpan*gesture.centerRatio,center+nextSpan*(1-gesture.centerRatio));return;}if(gesture.type==='pan'){const dx=event.clientX-gesture.startX;if(Math.abs(dx)>4)gesture.moved=true;const delta=-dx/gesture.chartWidth*(gesture.baseRight-gesture.baseLeft);scheduleView(gesture.baseLeft+delta,gesture.baseRight+delta);}});
