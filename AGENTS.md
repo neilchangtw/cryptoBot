@@ -7,13 +7,13 @@ ETH 1h Garman-Klass Compression-Breakout 自動交易機器人（Binance Futures
 
 ---
 
-## AI 快速導讀（2026-12-02 同步，初次讀取必看）
+## AI 快速導讀（2026-12-17 同步，初次讀取必看）
 
 ### 1. 目前實盤狀態（VPS `srv1722575`，不可擅自修改）
 
 - **運行模式**：**LIVE 正式盤**（`PAPER_TRADING=false`、`BINANCE_TESTNET=false`），systemd 服務 `cryptobot.service`，資料寫入 `data_live/`、狀態檔 `eth_state_live.json`。
 - **線上策略**：**V14+R + V25-D**，並於 **2026-12-01** 正式啟用 V44 進場覆蓋：**`N1`（GK 分組保證金）＋ `Q20W30`（低波動暫停）**，`CT5_ENABLED=N`。
-- **現行資金設定**：VPS `.env` 實跑 **`MARGIN_PER_TRADE=200`** × **`LEVERAGE=20`**（名目 $4,000 基準，動態風控：日虧 -$200、L 月虧 -$75、S 月虧 -$150；實際數值一律以 VPS `.env` 為準）。
+- **資金設定**（2026-12-17 稽核）以 `MARGIN_PER_TRADE=300` × `LEVERAGE=20` 為基準，N1 實際保證金為 180／270／450U。日虧、L 月虧、S 月虧線依序為 −300／−112.50／−225U。執行中設定以 VPS 為準。
 - **唯讀 Web Viewer**：公開網址 <https://neiltrade.duckdns.org>（VPS systemd 服務 `cryptoviewer.service`，監聽 `127.0.0.1:8765`，純唯讀、不載入 `.env`、不下單）。
 
 ### 2. 現行前瞻觀察（SHADOW，對實盤零影響）
@@ -24,19 +24,20 @@ ETH 1h Garman-Klass Compression-Breakout 自動交易機器人（Binance Futures
   - 獨立輸出：`data_live/v96_shadow_state.json`、`v96_shadow_trades.csv`、`v96_shadow_bars.csv`
   - 查看入口：Telegram `/v96`、終端機 `python check_v96_shadow.py`、Viewer 最下方收疊區「V96 短線＋波段多單（SHADOW）」（`/api/v96shadow`，含三欄逐條進場條件檢查）。
 
-### 3. 最新研究進度（截至 V97；下一新研究由 **V98** 起編）
+### 3. 最新研究進度（截至 V98；下一新研究由 **V99** 起編）
 
-- 完整跨輪台帳（V46～V97，T001～T127）見 **[doc/research_results/trial_ledger.md](doc/research_results/trial_ledger.md)** 與 **[trial_ledger.csv](doc/research_results/trial_ledger.csv)**。
+- 完整跨輪台帳（V46～V98，T001～T128）見 **[doc/research_results/trial_ledger.md](doc/research_results/trial_ledger.md)** 與 **[trial_ledger.csv](doc/research_results/trial_ledger.csv)**。
 - **近期關鍵里程碑**：
   - **V92（T122，PASS 9/9）**＋**V93（T123，E1～E8 8/8 PASS + E9）**：短線（Q20W30＋3%固定風險）搭配日線 TSMOM 遲滯帶＋波動目標化＋平方根複利波段多單，全期淨利 +$6,588、MDD 20.5%。
   - **V96（T126，PASS 10/10）**＋**V97（T127，E1～E8 8/8 PASS + E9 分鐘級稽核）**：波段多單升級為**三層硬止損金字塔**（Layer 0 `-8%` 盤中安全網、T1 `+8%` 加倉移保本、T2 `+18%` 加倉鎖 `+8%`＋`12%` 峰值追蹤止損），6 年全正、淨利 **+$11,841**、MDD **26.1%**、Calmar **453.7**、盈虧比 **8.33**。目前已於 2026-12-02 啟動 F1 SHADOW 前瞻觀察（1 個月），**尚未切換實盤**。
+  - **[V98（T128）突破延續](doc/research_results/v98/v98_conclusion.md)** 拒絕。紅燈占止盈 25%，跨期僅 1/3 符合，未進入策略變更測試。
 
 ### 4. 所有 AI 必須遵守的硬規則
 
 1. **繁體中文**：所有對話回覆、研究文件、Git commit 訊息、push 摘要與 PR 一律使用**繁體中文**。
 2. **禁止擅改實盤**：未經使用者明確同意，禁止修改線上交易邏輯（`strategy.py`、`executor.py`、`binance_trade.py`、`main_eth.py`）或變更 VPS `.env`。
 3. **禁用特定術語**：對使用者說明、文件與 UI **一律不使用「雙腿／長腿／短腿／分腿／多單腿」等「腿」字詞彙**；請改稱**「短線策略（L+S）」**與**「波段多單（金字塔）」**（僅歷史舊研究檔原文保留原樣）。
-4. **研究紀律**：新研究須從 `V98` 起編，先寫預登記計畫並 push 後再執行；完成後同步補記 `doc/research_results/trial_ledger.md` 與 `trial_ledger.csv`。
+4. **研究紀律**：新研究須從 `V99` 起編，先寫預登記計畫並 push 後再執行；完成後同步補記 `doc/research_results/trial_ledger.md` 與 `trial_ledger.csv`。
 5. **本機環境**：Windows 本機 Python 在 `.venv/`（不在系統 PATH），指令須透過 `.venv\Scripts\python` 或先 `call .venv\Scripts\activate`。
 
 ---
@@ -70,7 +71,7 @@ journalctl -u cryptobot -f                                         # 看日誌
 |------|------|
 | [doc/live_data_spec.md](doc/live_data_spec.md) | 現行實盤資料／策略規格、資料欄位與維運語意（V14+R+V25-D＋N1＋Q20W30＋V96 SHADOW） |
 | [doc/vps_viewer.md](doc/vps_viewer.md) | VPS 唯讀 Web Viewer（`https://neiltrade.duckdns.org`）架構、API、回測快照與 V96 SHADOW 介面 |
-| [doc/research_results/trial_ledger.md](doc/research_results/trial_ledger.md) | **V46～V97 跨輪試驗台帳**（T001～T127，含前瞻試驗 F0／F1 與 [trial_ledger.csv](doc/research_results/trial_ledger.csv)） |
+| [doc/research_results/trial_ledger.md](doc/research_results/trial_ledger.md) | **V46～V98 跨輪試驗台帳**（T001～T128，含前瞻試驗 F0／F1 與 [trial_ledger.csv](doc/research_results/trial_ledger.csv)） |
 | [doc/research_results/v96/v96_report.md](doc/research_results/v96/v96_report.md) | **V96 短線＋波段多單（金字塔）10/10 PASS 報告**（淨利 +$11,841、MDD 26.1%、Calmar 453.7；中文明細見 [v96_all_trades_detail.md](doc/research_results/v96/v96_all_trades_detail.md)） |
 | [doc/research_results/v97/v97_report.md](doc/research_results/v97/v97_report.md) | **V97 逐事件執行一致性（E1～E8 8/8 PASS）＋分鐘級成交延遲稽核（E9）** |
 | [doc/research_results/v92/v92_results.md](doc/research_results/v92/v92_results.md) | V92 短線＋波段多單（日線 TSMOM＋平方根複利）9/9 PASS 報告（執行稽核見 [v93_results.md](doc/research_results/v93/v93_results.md)） |
@@ -190,11 +191,11 @@ cryptoBot/
 ├── data/                  # Paper 模式資料與離線回測 K 線快取（詳見下方）
 ├── data_live/             # LIVE 正式盤資料（現行實盤使用，結構同 data/，另含 v96_shadow_* 獨立檔）
 ├── logs/                  # 日誌檔
-├── doc/                   # 文件（含 doc/research_results/v42~v97 與 trial_ledger）
+├── doc/                   # 文件（含 doc/research_results/v42~v98 與 trial_ledger）
 ├── tests/                 # 單元與隔離回歸測試
 │
 │  ── 回測研究 ──
-├── backtest/research/     # 歷代研究與稽核腳本（含 v42～v97，不影響實盤運行）
+├── backtest/research/     # 歷代研究與稽核腳本（含 v42～v98，不影響實盤運行）
 │
 │  ── 其他 ──
 ├── .venv/                 # Python 虛擬環境（Python 3.11）
@@ -241,7 +242,7 @@ cryptoBot/
 
 ### ✅ 2026-12-01 實盤啟用 V44 進場覆蓋 N1＋Q20W30（已套用）
 
-- 實盤正式啟用 `GK_MARGIN_ENABLED=Y`（N1 GK 分組保證金）與 `Q20W30_ENABLED=Y`（低波動暫停），`CT5_ENABLED=N`（關閉）；基礎保證金維持 `MARGIN_PER_TRADE=200` × `LEVERAGE=20`。
+- 實盤正式啟用 `GK_MARGIN_ENABLED=Y`（N1 GK 分組保證金）與 `Q20W30_ENABLED=Y`（低波動暫停），`CT5_ENABLED=N`（關閉）；當時文件記載基礎保證金為 `MARGIN_PER_TRADE=200`，12/17 稽核為 300U × `LEVERAGE=20`。
 - 啟動日誌已確認 `V44 進場覆蓋：CT5=False、Q20W30=True`，原策略 V14+R+V25-D 進出場規則與動態風控照舊運作。
 
 ### ✅ 2026-10-29 實盤保證金下調（已套用）

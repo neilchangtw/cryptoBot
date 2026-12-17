@@ -1,6 +1,6 @@
 # 現行實盤資料與策略規格
 
-> 最後同步：2026-12-02。程式真實來源為 `strategy.py`、`entry_overlays.py`、`executor.py`、`recorder.py` 與 `paths.py`；本文件是給維運與分析使用的現行規格摘要。舊版 V5/V10 的 OR 進場、100U 保證金與多個 S 子策略已退役，不可再據此判讀實盤紀錄。
+> 最後同步：2026-12-17。程式真實來源為 `strategy.py`、`entry_overlays.py`、`executor.py`、`recorder.py` 與 `paths.py`；本文件是給維運與分析使用的現行規格摘要。舊版 V5/V10 的 OR 進場、100U 保證金與多個 S 子策略已退役，不可再據此判讀實盤紀錄。
 
 ## 1. 運行範圍與資金
 
@@ -9,7 +9,7 @@
 | 商品／時框 | Binance Futures `ETHUSDT` 永續合約、已收盤 1h K 棒 |
 | 模式 | Hedge Mode；Long／Short 各最多一筆，合計最多兩筆 |
 | 線上策略 | **V14+R + V25-D**，並於 **2026-12-01** 啟用 V44 進場覆蓋 **`N1`（GK 分組保證金）＋ `Q20W30`（低波動暫停）**（`CT5_ENABLED=N`） |
-| 部位大小 | `.env` 的 `MARGIN_PER_TRADE × LEVERAGE`；VPS 現行實跑 **`200U × 20x`**（搭配 `N1` 依 GK 分組乘數調整新倉保證金）；實際數值仍須以執行中的 `.env` 為準，不可只由本機文件或回測推定。 |
+| 部位大小 | `.env` 的 `MARGIN_PER_TRADE × LEVERAGE`；VPS 現行實跑 **`300U × 20x`**（搭配 `N1` 依 GK 分組乘數調整新倉保證金）；實際數值仍須以執行中的 `.env` 為準，不可只由本機文件或回測推定。 |
 | 動態美元風控 | Fee、日虧與各方向月虧上限都以 200U 為基準，乘以 `MARGIN_PER_TRADE / 200`；調整保證金無須改程式 |
 | 資料目錄 | Paper 用 `data/`，Live 用 `data_live/`；多實例時由 `INSTANCE_DIR` 隔離資料、日誌與狀態 |
 | 旁路前瞻（SHADOW） | `V96_SHADOW_ENABLED=Y`（2026-12-02 上線，前瞻編號 F1），完全隔離於 `v96_shadow.py` 與 `data_live/v96_shadow_*`，對實盤下單、風控與 `alerts.log` 零影響 |
@@ -18,16 +18,16 @@
 
 ### N1＋Q20W30 進場覆蓋（2026-12-01 實盤已啟用）
 
-VPS 目前實際運行 **`MARGIN_PER_TRADE=200`**（20x 槓桿），並開啟 `GK_MARGIN_ENABLED=Y`、`Q20W30_ENABLED=Y`、`CT5_ENABLED=N`。若未來上調基準保證金（例如 300U），只需同步修改 `.env` 中的 `MARGIN_PER_TRADE`（其餘三鍵維持如下）：
+2026-12-17 稽核確認 VPS 以 300U 為基準，20 倍槓桿。以下為當日設定摘錄。
 
 ```dotenv
-MARGIN_PER_TRADE=200   # VPS 現行 200U；上調至 300U 時日虧／月虧線自動等比縮放
+MARGIN_PER_TRADE=300   # N1 另按方向和 GK 倍率計算各筆保證金
 GK_MARGIN_ENABLED=Y
 Q20W30_ENABLED=Y
 CT5_ENABLED=N
 ```
 
-原策略與風控通過後，Q20W30 判斷是否可開新倉，N1 依 GK 分組決定保證金。使用預設 N1 倍率（`0.6 / 0.9 / 1.5`）時，200U 基準下低／中／高 GK 的 L 為 `120 / 180 / 300U`，S 為 `300 / 180 / 120U`（若為 300U 基準則為 `180 / 270 / 450U` 與 `450 / 270 / 180U`）。日虧與 L／S 月虧上限一律按基礎 `MARGIN_PER_TRADE` 計算（200U 基準為 `-$200 / -$75 / -$150`；300U 基準為 `-$300 / -$112.50 / -$225`）。Viewer 以實戰程式回報顯示已載入的設定、該根 K 棒的波動判斷與分組金額。歷史損益保留每筆換算至 200U 的比較選項。
+原策略與風控通過後，Q20W30 判斷是否可開新倉，N1 依 GK 分組決定保證金。使用預設 N1 倍率（`0.6 / 0.9 / 1.5`）時，300U 基準下低／中／高 GK 的 L 為 `180 / 270 / 450U`，S 為 `450 / 270 / 180U`。日虧與 L／S 月虧上限一律按基礎 `MARGIN_PER_TRADE` 計算（200U 基準為 `-$200 / -$75 / -$150`；300U 基準為 `-$300 / -$112.50 / -$225`）。Viewer 以實戰程式回報顯示已載入的設定、該根 K 棒的波動判斷與分組金額。歷史損益保留每筆換算至 200U 的比較選項。
 
 | 設定 | 啟用後的行為 |
 |---|---|
@@ -167,7 +167,7 @@ V96 SHADOW 是獨立的前瞻觀察旁路模組（`v96_shadow.py`），**純屬�
 ## 9. 維運與研究文件的分工
 
 - 真實線上策略、風控與部署狀態：本文件、[AGENTS.md](../AGENTS.md)（跨 AI 單一真實來源）。
-- 完整跨輪研究台帳（V46～V97，含 F0／F1 前瞻）：[research_results/trial_ledger.md](research_results/trial_ledger.md)。
+- 完整跨輪研究台帳（V46～V98，含 F0／F1 前瞻）：[research_results/trial_ledger.md](research_results/trial_ledger.md)。
 - VPS 唯讀 Web Viewer 規格：[vps_viewer.md](vps_viewer.md)。
 - 完整早期回測歷史摘要：[backtest_history.md](backtest_history.md)。
 - 2026-08 診斷的原始結論、敏感度表、2,000 天結果與未來稽核清單：[v34_dialogue_research.md](v34_dialogue_research.md)。
