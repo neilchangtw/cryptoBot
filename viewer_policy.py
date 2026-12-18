@@ -142,3 +142,37 @@ def snapshot_error(meta, state, now):
     except (KeyError, ValueError, TypeError):
         return "快照時間待核"
     return None
+
+
+def monitor(rows, code):
+    """V104 只讀分版平倉紀錄。時間由舊到新，不改燈號或下單判斷。"""
+    codes = [code(r["exit_reason"]) for r in rows]
+    longest = run = 0
+    for reason in codes:
+        run = run + 1 if reason == "MH" else 0
+        longest = max(longest, run)
+    windows = [{"size": n, "count": len(codes[-n:]), "mh": codes[-n:].count("MH")}
+               for n in (10, 20, 30)]
+    fees, eligible = [], []
+    for row in rows:
+        errors, low = audit([row])
+        if low:
+            fees.append(dict(id=row["id"], number=row.get("number"),
+                             entry=row.get("entry_time_display"), exit=row.get("exit_time_display"),
+                             fee=row["commission"], bp=row["commission"] / row["notional"] * 10000))
+        if not errors:
+            eligible.append(row)
+    groups = []
+    for margin in (180, 270, 450):
+        part = [r for r in eligible if r["margin"] == margin]
+        groups.append(dict(margin=margin, count=len(part),
+                           wins=sum(r["pnl_actual"] > 0 for r in part),
+                           mh=sum(code(r["exit_reason"]) == "MH" for r in part),
+                           net=round(sum(r["pnl_actual"] for r in part), 2)))
+    actual = sum(r["pnl_actual"] for r in eligible)
+    fixed = sum(r["pnl_actual"] * 6000 / r["notional"] for r in eligible)
+    duplicate = len({r["id"] for r in rows}) != len(rows)
+    return dict(mh_windows=windows, mh_longest=longest, mh_extended=codes.count("MHx"),
+                fee_review=fees, n1=None if duplicate else dict(
+                    groups=groups, count=len(eligible), excluded=len(rows) - len(eligible),
+                    actual=round(actual, 2), fixed=round(fixed, 2), delta=round(actual - fixed, 2)))

@@ -242,6 +242,8 @@ def _trade_row(raw: dict, index: int) -> dict | None:
         "entry_time_display": _display_time(entry_time),
         "exit_time_utc": _iso(exit_time),
         "exit_time_display": _display_time(exit_time),
+        "tp_price": _number(raw.get("tp_price"), None),
+        "sl_price": _number(raw.get("sl_price"), None),
         "entry_price": _number(raw.get("entry_price")),
         "exit_price": _number(raw.get("exit_price")),
         "exit_reason": str(raw.get("exit_type") or raw.get("exit_reason") or "進行中").strip(),
@@ -458,6 +460,7 @@ def _attach_size(row: dict, schedule, margin=None, gross_pnl=None) -> dict:
     row["size_source"] = size_source
     scheduled = _scheduled_margin(row.get("entry_time_display"), schedule)
     row["margin_mult"] = actual_mult if actual_mult is not None else round(row["margin"] / scheduled, 2) if scheduled else 1.0
+    row["exit_code"] = _exit_code(row.get("exit_reason"))
     row["pnl_actual"] = row.get("pnl")
     row["pnl_200u"] = (
         round(float(row["pnl"]) * BASELINE_NOTIONAL / notional, 6)
@@ -948,10 +951,12 @@ class DataStore:
             raise ValueError(f"結束日期不能晚於最新可選日 {bounds['max_date']}")
         return start, end
 
-    def select_trades(self, source, start, end, side="ALL", basis="actual"):
+    def select_trades(self, source, start, end, side="ALL", basis="actual", current_only=False):
         trades = _with_basis(self.trades(source), basis)
         selected_trades = []
         for row in trades:
+            if current_only and not vp.current(row):
+                continue
             if side != "ALL" and row["side"] != side:
                 continue
             entry_ms = _parse_datetime(row["entry_time_utc"])
@@ -963,10 +968,10 @@ class DataStore:
                 selected_trades.append(row)
         return selected_trades
 
-    def selection(self, source="live", days=30, side="ALL", start_date=None, end_date=None, basis="actual"):
+    def selection(self, source="live", days=30, side="ALL", start_date=None, end_date=None, basis="actual", current_only=False):
         start, end = self.selection_window(source, start_date, end_date, days)
         selected_candles = self.klines(source, start, end)
-        selected_trades = self.select_trades(source, start, end, side, basis)
+        selected_trades = self.select_trades(source, start, end, side, basis, current_only)
         return selected_candles, selected_trades, start, end
 
     def state(self):
@@ -1166,9 +1171,9 @@ class DataStore:
             })
         return {"sources": sources, "timezone": "Asia/Taipei"}
 
-    def data(self, source="live", days=30, side="ALL", start_date=None, end_date=None, basis="actual"):
+    def data(self, source="live", days=30, side="ALL", start_date=None, end_date=None, basis="actual", current_only=False):
         selected_candles, selected_trades, start, end = self.selection(
-            source, days, side, start_date, end_date, basis
+            source, days, side, start_date, end_date, basis, current_only
         )
         trades_mtime = _mtime(self.source_path(source))
 
@@ -1224,9 +1229,9 @@ class DataStore:
             },
         }
 
-    def analysis(self, source="live", days=30, side="ALL", start_date=None, end_date=None, basis="actual"):
+    def analysis(self, source="live", days=30, side="ALL", start_date=None, end_date=None, basis="actual", current_only=False):
         start, end = self.selection_window(source, start_date, end_date, days)
-        selected_trades = self.select_trades(source, start, end, side, basis)
+        selected_trades = self.select_trades(source, start, end, side, basis, current_only)
         rolling = self._rolling_metrics(source, side, basis)
         closed = [row for row in selected_trades if row["closed"] and row["pnl"] is not None]
         ordered = sorted(
@@ -1434,7 +1439,7 @@ class DataStore:
                 elif _int(raw.get(position_key), 0) >= 1:
                     label = "已有同向持倉"
                 else:
-                    label = "風控／冷卻／其他（快照未保存）"
+                    label = "無法判定（快照未保存）"
                 reasons[label] = reasons.get(label, 0) + 1
             reason_rows = [
                 {"label": label, "count": count}
@@ -1445,7 +1450,7 @@ class DataStore:
                 "blocked_bars": blocked_bars,
                 "signal_bars": signal_bars,
                 "reasons": reason_rows,
-                "note": "統計依已保存的 GK、突破、時段、Regime、同向持倉欄位；月虧上限與出場冷卻未逐根保存，合併於其他。",
+                "note": "統計依已保存的 GK、突破、時段、Regime、同向持倉欄位；缺少低波動、風控或冷卻紀錄時，無法判定具體原因。",
             }
 
         no_trade = {
@@ -1495,7 +1500,7 @@ class DataStore:
             "range_min_mfe": min(in_range) if in_range else None,
             "mfe_available": bool(rolling_values),
         }
-        comparison = self._compare_with_backtest(start, end, side, basis, closed) if source == "live" else None
+        comparison = self._compare_with_backtest(start, end, side, basis, closed, current_only) if source == "live" else None
 
         return {
             "source": source,
@@ -1581,10 +1586,10 @@ class DataStore:
             }
         return result
 
-    def _compare_with_backtest(self, start, end, side, basis, live_closed):
+    def _compare_with_backtest(self, start, end, side, basis, live_closed, current_only=False):
         """同一日期區間的實戰 vs 回測快照：累積曲線與逐筆對齊（方向 + 進場成交時刻）。"""
         try:
-            backtest_rows = self.select_trades("backtest", start, end, side, basis)
+            backtest_rows = self.select_trades("backtest", start, end, side, basis, current_only)
         except (OSError, ValueError) as exc:
             return {"available": False, "reason": f"回測快照讀取失敗：{exc}"}
         if not self.source_path("backtest").is_file():
@@ -1770,6 +1775,7 @@ class DataStore:
                    for r in self.trades("live")):
                 issues.append("平倉損益缺漏")
             policy_info = vp.summarize(version_rows, issues, low_fee, _exit_code, cusum_k)
+            policy_info.update(vp.monitor(version_rows, _exit_code))
             today = _utcnow()
             monthly, streak = vp.months(version_rows, today, evaluate, bool(policy_info["issues"]))
             if version_rows or live_state and live_state.get("entry_policy"):
@@ -2321,6 +2327,7 @@ def make_handler(store: DataStore):
                         source=source, days=days, side=side,
                         start_date=start_date, end_date=end_date,
                         basis=_basis(query.get("basis", ["actual"])[0]),
+                        current_only=source == "live" and query.get("scope") == ["current"],
                     ))
                     return
                 if parsed.path == "/api/analysis":
@@ -2338,6 +2345,7 @@ def make_handler(store: DataStore):
                         source=source, days=days, side=side,
                         start_date=start_date, end_date=end_date,
                         basis=_basis(query.get("basis", ["actual"])[0]),
+                        current_only=source == "live" and query.get("scope") == ["current"],
                     ))
                     return
                 if parsed.path == "/api/edge":

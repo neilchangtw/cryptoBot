@@ -24,7 +24,7 @@ ETH 1h Garman-Klass Compression-Breakout 自動交易機器人（Binance Futures
   - 獨立輸出：`data_live/v96_shadow_state.json`、`v96_shadow_trades.csv`、`v96_shadow_bars.csv`
   - 查看入口：Telegram `/v96`、終端機 `python check_v96_shadow.py`、Viewer 最下方收疊區「V96 短線＋波段多單（SHADOW）」（`/api/v96shadow`，含三欄逐條進場條件檢查）。
 
-### 3. 最新研究進度（截至 V103；下一新研究由 **V104** 起編）
+### 3. 最新研究進度（截至 V103；V104 為 Viewer 介面工程，下一新研究由 **V105** 起編）
 
 - 完整跨輪台帳（V46～V103，T001～T133）見 **[doc/research_results/trial_ledger.md](doc/research_results/trial_ledger.md)** 與 **[trial_ledger.csv](doc/research_results/trial_ledger.csv)**。
 - **近期關鍵里程碑**：
@@ -35,14 +35,15 @@ ETH 1h Garman-Klass Compression-Breakout 自動交易機器人（Binance Futures
   - **[V100（T130）首小時突破失守](doc/research_results/v100/v100_conclusion.md)** 拒絕。第 30 分鐘主測 58 筆，提前退出合計少 4,043.20U，三段均未改善。
   - **[V101（T131）進場前預測逆行](doc/research_results/v101/v101_conclusion.md)** 拒絕。警示組命中 8/32 筆異常，仍淨賺 1,609U，未啟動減碼或跳單重播。
   - **[V102（T132）五組策略與預掛止盈稽核](doc/research_results/v102/v102_conclusion.md)** 不升級。48 月 D 比 A 多 1,477U，比 C 多 145U，比 E 多 8U。1,500U 壓力情境 D 回撤 55.31%，最低 928U，估計觸線 1 筆。
-  - **[V103（T133）十二月實戰監控稽核](doc/research_results/v103/v103_conclusion.md)** 新門檻未過。保留 V29，建議依進場版本分組、空月不計、阻擋錯版快照。原型尚未上線。
+  - **[V103（T133）十二月實戰監控稽核](doc/research_results/v103/v103_conclusion.md)** 新門檻未過。保留 V29，建議依進場版本分組、空月不計、阻擋錯版快照。分版監控已整合至 Viewer。
+  - **[V104 手機版 Viewer](doc/vps_viewer.md)** 五分頁、月損摘要、MaxHold 監測、N1 同批試算。唯讀介面調整，無新策略試驗。
 
 ### 4. 所有 AI 必須遵守的硬規則
 
 1. **繁體中文**：所有對話回覆、研究文件、Git commit 訊息、push 摘要與 PR 一律使用**繁體中文**。
 2. **禁止擅改實盤**：未經使用者明確同意，禁止修改線上交易邏輯（`strategy.py`、`executor.py`、`binance_trade.py`、`main_eth.py`）或變更 VPS `.env`。
 3. **禁用特定術語**：對使用者說明、文件與 UI **一律不使用「雙腿／長腿／短腿／分腿／多單腿」等「腿」字詞彙**；請改稱**「短線策略（L+S）」**與**「波段多單（金字塔）」**（僅歷史舊研究檔原文保留原樣）。
-4. **研究紀律**：新研究須從 `V104` 起編，先寫預登記計畫並 push 後再執行；完成後同步補記 `doc/research_results/trial_ledger.md` 與 `trial_ledger.csv`。
+4. **研究紀律**：新研究須從 `V105` 起編，先寫預登記計畫並 push 後再執行；完成後同步補記 `doc/research_results/trial_ledger.md` 與 `trial_ledger.csv`。
 5. **本機環境**：Windows 本機 Python 在 `.venv/`（不在系統 PATH），指令須透過 `.venv\Scripts\python` 或先 `call .venv\Scripts\activate`。
 
 ---

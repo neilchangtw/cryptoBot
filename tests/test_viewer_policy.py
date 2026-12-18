@@ -54,6 +54,39 @@ class PolicyTest(unittest.TestCase):
         return self.store.analysis(source="live",start_date="2026-12-04",
                                    end_date="2026-12-04")["comparison"]
 
+    def test_current_filter_entry_instead_of_exit(self):
+        prev = dict(ROW, trade_id="before", entry_time_utc8="2026-11-30 22:00:00",
+                    exit_time_utc8="2026-12-01 03:00:00")
+        self.write([prev, ROW])
+        self.store.klines = lambda *args: []
+        dates = dict(start_date="2026-12-01", end_date="2026-12-04")
+        for method, key in ((self.store.data, "stats"), (self.store.analysis, "summary")):
+            self.assertEqual(method(**dates)[key]["trades"], 2)
+            self.assertEqual(method(**dates, current_only=True)[key]["trades"], 1)
+            self.assertEqual(method(**dates, current_only=True, side="L")[key]["trades"], 0)
+
+    def test_mh_windows_and_sizing(self):
+        self.write([dict(ROW, trade_id=str(i), exit_type=reason)
+                    for i,reason in enumerate(["MaxHold"]*10+["MH-ext","TP"])])
+        m = self.store.edge()["policy"]
+        self.assertEqual(m["mh_longest"],10)
+        self.assertEqual(m["mh_extended"],1)
+        self.assertEqual(m["mh_windows"][0],dict(count=10,size=10,mh=8))
+        self.assertEqual(m["mh_windows"][2]["count"],12)
+        self.assertEqual(m["n1"]["actual"],-120)
+        self.assertEqual(m["n1"]["fixed"],-200)
+        self.assertEqual(m["n1"]["delta"],80)
+
+    def test_fees_and_exclusion(self):
+        self.write([dict(ROW,commission_usd=1,gross_pnl_usd=-9),
+                    dict(ROW,trade_id="bad",entry_margin_mult=None)])
+        m = self.store.edge()["policy"]
+        self.assertEqual(m["low_fee"],1)
+        self.assertEqual(m["fee_review"][0]["id"],"t")
+        self.assertEqual(m["n1"]["excluded"],1)
+        self.assertEqual(m["n1"]["count"],1)
+        self.assertEqual(m["n1"]["groups"][0]["mh"],1)
+
     def test_no_mixed_versions(self):
         old = dict(ROW, entry_time_utc8="2026-11-30 22:00:00",exit_time_utc8="2026-12-01 05:00:00")
         self.write([dict(old,trade_id=str(i)) for i in range(24)]
