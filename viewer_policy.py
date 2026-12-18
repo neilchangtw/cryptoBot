@@ -65,7 +65,10 @@ def audit(rows):
 def summarize(rows, issues, low_fee, code, k):
     def stats(part):
         mh = [r for r in part if code(r["exit_reason"]) == "MH"]
+        mh_losses = [r["pnl"] for r in mh if r["pnl"] < 0]
         return dict(count=len(part), wins=sum(r["pnl"] > 0 for r in part),
+                    losses=sum(r["pnl"] < 0 for r in part),
+                    mh_losses=len(mh_losses), mh_loss_net=round(sum(mh_losses), 2),
                     net=round(sum(r["pnl"] for r in part), 2), mh=len(mh),
                     mh_net=round(sum(r["pnl"] for r in mh), 2))
 

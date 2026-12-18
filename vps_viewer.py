@@ -1723,7 +1723,8 @@ class DataStore:
             return str(row.get("exit_time_display") or "")[:7]
 
         if source == "live":
-            last_month = datetime.now(UTC8).strftime("%Y-%m")
+            # 舊版只回看切換前的完整月份，固定起訖，避免隨現在月份移動。
+            last_month = (datetime.fromisoformat(vp.START) - timedelta(days=1)).strftime("%Y-%m")
         else:
             last_month = exit_month(rows[-1]) if rows else datetime.now(UTC8).strftime("%Y-%m")
         months = []
@@ -1739,8 +1740,11 @@ class DataStore:
             result = evaluate(subset) if added and len(subset) >= 10 else None
             monthly.append({
                 "month": label,
-                "in_progress": source == "live" and label == last_month,
-                "closed_in_month": added, "status": "無平倉" if not added else "樣本不足",
+                "in_progress": False,
+                "sample": len(subset),
+                "items": result["items"] if result and source == "live" else [],
+                "closed_in_month": added,
+                "status": "已結算" if result else ("無平倉" if not added else "樣本不足"),
                 "overall_hp": result["overall_hp"] if result else None,
                 "light": result["overall_light"] if result else None,
                 "avg_pnl_200u": result["avg_pnl_200u"] if result else None,
@@ -1755,7 +1759,9 @@ class DataStore:
                 break
 
         policy_info = None
+        legacy_monthly = []
         if source == "live":
+            legacy_monthly = monthly
             live_state, _ = _read_json(STATE_PATH)
             version_rows = [r for r in rows if vp.current(r)]
             issues, low_fee = vp.audit(version_rows)
@@ -1812,6 +1818,7 @@ class DataStore:
             # 回測報告（run_backtest.py）的證偽檢查是看整段交易；健康度卡片看最近 30 筆，兩者並列避免誤讀。
             "full_window": evaluate(rows) if source == "backtest" else None,
             "monthly": monthly,
+            "legacy_monthly": legacy_monthly,
             "non_green_streak": streak,
             "freeze_rule": "連續兩個有效月非綠燈時請人工覆核。當月僅預覽，無平倉月份不累計也不解除。",
             "v29": {

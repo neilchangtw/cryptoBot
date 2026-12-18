@@ -68,6 +68,37 @@ class PolicyTest(unittest.TestCase):
         self.assertEqual(x["non_green_streak"],0)
         self.assertIsNone(self.store._rolling_metrics("live")["d5"]["rolling_mfe"])
 
+    def test_archived_months_are_fixed_and_do_not_set_current_alert(self):
+        def old(month, i):
+            return dict(ROW, trade_id=f"{month}-{i}",
+                        entry_time_utc8=f"2026-{month:02d}-02 01:00:00",
+                        exit_time_utc8=f"2026-{month:02d}-02 06:00:00")
+        self.write([old(m,i) for m in [6,8,9,10,11] for i in range(10)] + [ROW])
+        x = self.store.edge()
+        history = x["legacy_monthly"]
+        self.assertEqual([r["month"] for r in history], [f"2026-{i:02d}" for i in range(6,12)])
+        self.assertEqual(history[0]["sample"],10)
+        self.assertEqual(history[1]["closed_in_month"],0)
+        self.assertIsNone(history[1]["light"])
+        self.assertEqual(history[-1]["sample"],30)
+        self.assertEqual(history[-1]["closed_in_month"],10)
+        self.assertEqual(history[-1]["light"],"red")
+        self.assertEqual(len(history[-1]["items"]),3)
+        self.assertEqual(x["non_green_streak"],0)
+        self.assertEqual(x["policy"]["total"]["count"],1)
+        self.assertIsNone(x["monthly"][-1]["light"])
+        self.assertEqual(self.store.edge("backtest")["legacy_monthly"],[])
+        with patch.object(v,"_utcnow",return_value=NOW.replace(year=2027,month=4)):
+            self.assertEqual(self.store.edge()["legacy_monthly"],history)
+
+    def test_maxhold_loss_note_excludes_wins_flat_and_other_exits(self):
+        self.write([ROW,dict(ROW,trade_id="win",net_pnl_usd=15,gross_pnl_usd=18.6),
+                    dict(ROW,trade_id="flat",net_pnl_usd=0,gross_pnl_usd=3.6),
+                    dict(ROW,trade_id="loss",exit_type="SafeNet")])
+        t = self.store.edge()["policy"]["total"]
+        self.assertEqual((t["wins"],t["losses"],t["mh"],t["mh_net"]),(1,2,3,5))
+        self.assertEqual((t["mh_losses"],t["mh_loss_net"]),(1,-10))
+
     def test_month_freeze(self):
         rows = [dict(exit_time_display="2026-12-10 01:00")]*30
         rows += [dict(exit_time_display="2027-02-10 01:00"),dict(exit_time_display="2027-03-10 01:00")]

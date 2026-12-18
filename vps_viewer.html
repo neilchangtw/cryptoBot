@@ -256,17 +256,43 @@
     @media (max-width:360px) { .market-price-meta { font-size:9px; } .position-grid { grid-template-columns:1fr; } .gate-row { gap:4px; } .chart-controls #jumpLatestCandle,.chart-controls #resetChartView { min-width:46px; font-size:10px; } }
     @media (prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior:auto !important; transition-duration:.01ms !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; } }
     /* 策略健康度、滾動 MFE、實戰 vs 回測（2026-10 新增；窄螢幕全部單欄） */
-    .policy-strip { display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:12px;margin-top:12px; }
-    .policy-strip[hidden] {display:none}
-    .policy-strip .edge-card {font-size:13px;line-height:1.55}
-    .policy-strip .edge-sub {overflow-wrap:anywhere}
-    .policy-strip h3 {margin:0 0 6px}
-    .policy-strip strong {font-size:20px;font-variant-numeric:tabular-nums}
-    .policy-row {display:flex;gap:6px;justify-content:space-between;align-items:baseline;flex-wrap:wrap}
-    .policy-progress {height:4px;overflow:hidden;background:var(--line-soft);border-radius:3px;margin:7px 0}
-    .policy-progress i {display:block;height:100%;background:var(--muted)}
-    @media(max-width:900px){.policy-strip {grid-template-columns:1fr 1fr}.policy-strip article:first-child{grid-column:1/-1}}
-    @media(max-width:570px){.policy-strip {grid-template-columns:1fr}}
+    #edgeHealth [hidden], #edgeHealth.is-live[open] #edgeSummaryPills {display:none}
+    #edgeHealth.is-live #edgeUpdated {font-size:12px;margin-bottom:8px}
+    #edgeHealth.is-live .edge-grid {display:flex;flex-direction:column;gap:0;margin:0}
+    #edgeHealth.is-live .edge-card {font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+    #edgeHealth.is-live .edge-grid > article {padding:0 12px;margin-top:8px}
+    @media(max-width:879px){
+      #edgeHealth.is-live .policy-layout {display:flex;flex-direction:column}
+      #edgeHealth.is-live .edge-grid {display:contents}
+      #edgeHealth.is-live #edgeV29 {order:-1;margin:0 0 8px}
+    }
+    #edgeHealth.is-live #edgeV29.is-red {background:var(--red-wash)}
+    #edgeHealth.is-live summary {cursor:pointer;list-style:none}
+    #edgeHealth.is-live summary::-webkit-details-marker {display:none}
+    #edgeHealth.is-live article summary {min-height:44px;padding:11px 0;font-size:13px}
+    #edgeHealth.is-live article summary::before {content:'＋';float:right;margin-left:5px;color:var(--muted)}
+    #edgeHealth.is-live article details[open] > summary::before {content:'－'}
+    #edgeHealth.is-live article details[open] {padding-bottom:10px}
+    #edgeHealth.is-live article details details {border-top:1px solid var(--line-soft)}
+    #edgeHealth.is-live article small {color:var(--muted);font-size:12px}
+    #edgeHealth.is-live .edge-sub {margin:0 0 6px}
+    #edgeHealth.is-live .policy-row {display:flex;gap:4px;justify-content:space-between;align-items:baseline;flex-wrap:wrap}
+    #policySummary strong {font-size:26px;font-variant-numeric:tabular-nums}
+    #policySummary progress {display:block;width:100%;height:6px;appearance:none;border:0;border-radius:6px;overflow:hidden;background:var(--line-soft);margin:6px 0}
+    #policySummary progress::-webkit-progress-bar {background:var(--line-soft)}
+    #policySummary progress::-webkit-progress-value {background:var(--blue)}
+    #policySummary progress::-moz-progress-bar {background:var(--blue)}
+    #policySummary table {min-width:0;width:100%;font-size:13px;margin-top:7px;font-variant-numeric:tabular-nums}
+    #policySummary :is(th,td) {padding:6px 1px;white-space:normal;text-align:right}
+    #policySummary :is(th,td):first-child {text-align:left}
+    #policySummary details {margin-top:10px;border-top:1px solid var(--line-soft);margin-bottom:-10px}
+    .legacy-strip {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;text-align:center;margin-top:8px;clear:both}
+    .legacy-strip b {display:block;font-size:12px;border-top:4px solid currentColor;padding-top:2px}
+    .legacy-detail {display:grid;grid-template-columns:repeat(4,1fr);font-variant-numeric:tabular-nums}
+    @media(min-width:880px){
+      #edgeHealth.is-live .policy-layout {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+      #edgeHealth.is-live .edge-grid > article:first-child {margin-top:0}
+    }
     .edge-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.45fr) minmax(0,1.15fr); gap:12px; margin-top:10px; }
     .edge-card { min-width:0; padding:13px; border:1px solid var(--line-soft); border-radius:11px; background:linear-gradient(145deg,var(--surface),var(--panel)); }
     .edge-card h3 { margin:0 0 8px; font-size:13px; font-weight:600; }
@@ -430,12 +456,15 @@
     <details class="panel panel-fold" id="edgeHealth">
       <summary><span class="fold-title"><h2>策略健康度</h2></span><span class="fold-pills" id="edgeSummaryPills"><span class="fold-pill">讀取中…</span></span></summary>
       <div id="edgeUpdated" class="muted"></div>
-      <div id="policySummary" class="policy-strip" hidden></div>
+      <div class="policy-layout">
+      <article id="policySummary" class="edge-card" hidden></article>
       <div id="edgeNote" class="analysis-note">讀取中…</div>
       <div class="edge-grid">
         <article class="edge-card" id="edgeV29" aria-live="polite"><h3>全歷史風險 · V29</h3><div class="signal-empty">讀取中…</div></article>
         <article class="edge-card" id="edgeChecks"><h3>證偽檢查</h3><div class="signal-empty">讀取中…</div></article>
         <article class="edge-card edge-months" id="edgeMonths"><h3>月度燈號</h3><div class="signal-empty">讀取中…</div></article>
+        <article class="edge-card" id="edgeLegacy" hidden></article>
+      </div>
       </div>
     </details>
     <section class="panel" id="liveStatus" aria-labelledby="signalTitle">
@@ -694,31 +723,58 @@
       ctx.strokeStyle=colors.blue;ctx.lineWidth=2;ctx.beginPath();points.forEach((p,i)=>{const yy=y(Number(p.pct)||0);if(i)ctx.lineTo(x(i),yy);else ctx.moveTo(x(i),yy);});ctx.stroke();
       const last=points[points.length-1],lv=Number(last.pct)||0;ctx.fillStyle=lv<=0?colors.red:lv<=threshold?colors.orange:colors.green;ctx.beginPath();ctx.arc(x(points.length-1),y(lv),3.5,0,Math.PI*2);ctx.fill();
     }
-    function renderPolicy(p) {
-      const box=$('policySummary');
-      box.hidden=!p;
-      if(!p){box.innerHTML='';return;}
-      const n=p.total.count, bad=p.issues.length>0, sample=p.effective;
-      const label=bad?'設定或帳務待核':p.ready?'樣本已滿':'觀察中';
-      const side=(key,title)=>{
-        const d=p.sides[key];
-        return `<article class="edge-card"><h3>${title} · ${d.count} 筆</h3>
-          <div class="policy-row"><strong class="${d.net>0?'profit':d.net<0?'loss':''}">${esc(money(d.net))}</strong><span>${d.wins} 勝 / ${d.count-d.wins} 未獲利</span></div>
-          <div class="policy-row"><span>MaxHold ${d.mh} 筆</span><b>${esc(money(d.mh_net))}</b></div>
-          <div class="edge-sub">${d.count?'每筆平均 '+esc(money(d.net/d.count)):'尚無平倉'}</div></article>`;
-      };
-      box.innerHTML=`<article class="edge-card"><h3>現行版本 · ${esc(p.start.slice(0,10))} 起</h3>
-        <div class="policy-row"><strong>${label}</strong><b>${n} 筆 · ${esc(money(p.total.net))}</b></div>
-        <div class="policy-progress"><i style="width:${Math.min(n/30*100,100)}%"></i></div>
-        <div class="edge-sub">${bad?esc(p.issues.join('、')):'300U × 20 · N1 ＋ Q20W30 · 預掛 TP · CT5 關'}<br>${p.ready?'近 30 筆自 '+esc(p.since):'累積 '+n+' / 30 筆'}${p.last?' · 最近平倉 '+esc(p.last):''}</div>
-        ${p.low_fee?`<div class="edge-sub">${p.low_fee} 筆費率低於 6bp，請核對佣金。損益沿用交易紀錄。</div>`:''}</article>
-        ${side('L','多單 L')}${side('S','空單 S')}`;
+    const lampText = light => ({green:'綠燈',yellow:'黃燈',red:'紅燈'}[light]||'未評');
+    function edgeFold(key, heading, body, opened){
+      return `<details data-fold="${esc(key)}" ${opened.has(key)?'open':''}><summary>${heading}</summary>${body}</details>`;
     }
-
+    function legacyLights(list, opened){
+      if(!list.length)return '';
+      const strip=list.map(m=>`<span><small>${Number(m.month.slice(5))}月</small><b class="text-${esc(m.light||'none')}">${lampText(m.light)}</b></span>`).join('');
+      const rows=list.map(m=>{
+        const items=m.items||[], hp=m.overall_hp;
+        const worst=items.filter(i=>i.hp!=null&&i.hp===hp).map(i=>esc(i.name)).join('、');
+        const heading=`<span class="legacy-detail"><b>${esc(m.month.slice(2).replace('-','/'))}</b><b class="text-${esc(m.light||'none')}">${lampText(m.light)}</b><span>${hp==null?'—':hp.toFixed(1)+' 分'}</span><small>${m.closed_in_month} 筆</small></span>`;
+        const note=hp==null?esc(m.status):`月底回看 ${m.sample} 筆，最低項為${worst}。`;
+        return edgeFold(m.month,heading,`<div class="edge-sub">${note}</div>`+items.map(i=>`<div class="policy-row"><span>${esc(i.name)}</span><b class="text-${esc(i.light)}">${i.hp==null?'未評':i.hp.toFixed(1)}</b></div>`).join(''),opened);
+      }).join('');
+      const year=list[0].month.slice(0,4);
+      return edgeFold('legacy',`<b>舊版月度燈號</b>　<small>${esc(year)} 年 · 點開看分數</small><span class="legacy-strip">${strip}</span>`,
+        `<div class="edge-sub">每月底回看最近 30 筆，至少需 10 筆。取最低分，60 分起綠燈，25 至未滿 60 分黃燈，低於 25 分紅燈。每列顯示當月平倉筆數，點月份看細項。舊版不計入現行警戒。</div>${rows}`,opened);
+    }
+    function renderPolicy(payload,opened){
+      const p=payload.policy,t=p.total,n=t.count,bad=p.issues.length>0,cur=payload.current;
+      const net=d=>`<b class="${d.net>0?'text-green':d.net<0?'text-red':''}">${esc(money(d.net))}</b>`;
+      const side=(key,label)=>{
+        const d=p.sides[key];
+        return `<tr><td>${label}</td><td>${d.count}</td><td>${d.mh}</td><td>${net(d)}</td></tr>`;
+      };
+      const label=bad?'設定或帳務待核':p.ready?`近 30 筆 · ${lampText(cur?.overall_light)} ${cur?.overall_hp?.toFixed(1)??'—'} 分`:'觀察中';
+      const losses=t.mh_losses,dir=losses===p.sides.S.mh_losses?'空單':losses===p.sides.L.mh_losses?'多單':'';
+      const reason=losses?`${t.losses} 筆虧損${losses===t.losses?'均為':'中有 '+losses+' 筆為'}${dir} MaxHold，合計 ${esc(money(t.mh_loss_net))}。`:'';
+      const fee=p.low_fee?`<span class="text-yellow">${p.low_fee} 筆佣金待核對</span>`:'';
+      const settings=`<div class="edge-sub">${bad?'預期設定':'現行設定'}為 N1 動態保證金，基準 300U × 20，Q20W30 開啟、預掛 TP、CT5 關閉。依進場時間分組，不受上方篩選影響。${esc(payload.basis_note)}${p.last?' 最近平倉 '+esc(p.last)+'。':''}${p.low_fee?' 費率低於 6bp 的交易沿用實戰損益，請核對佣金。':''}</div>`+
+        ['L','S'].map(k=>{const d=p.sides[k];return `<div class="edge-sub">${k==='L'?'多':'空'}單 ${d.wins} 勝 ${d.losses} 敗 · 每筆 ${d.count?money(d.net/d.count):'—'} · MaxHold 淨額 ${money(d.mh_net)}</div>`;}).join('');
+      $('policySummary').innerHTML=`<div class="policy-row"><b>現行策略 · ${esc(p.start.slice(0,10))} 起</b><b class="text-${bad?'yellow':esc(cur?.overall_light||'none')}">${label}</b></div>
+        <div class="policy-row"><strong>${net(t)}</strong><small>${n} 筆平倉 · ${t.wins} 勝 ${t.losses} 敗${n>t.wins+t.losses?' '+(n-t.wins-t.losses)+' 平':''}</small></div>
+        ${bad?`<div class="edge-verdict is-yellow">${esc(p.issues.join('、'))}</div>`:n<30?`<progress value="${n}" max="30" aria-label="評燈進度"></progress><div class="policy-row"><small>評燈進度 ${n} / 30 筆</small><small>還差 ${30-n} 筆</small></div>`:''}
+        <table aria-label="現行策略累計實戰"><thead><tr><th>方向</th><th>平倉</th><th>MaxHold</th><th>淨損益</th></tr></thead><tbody>${side('L','多單')}${side('S','空單')}</tbody></table>
+        ${reason?`<div class="edge-verdict">${reason}</div>`:''}
+        ${edgeFold('settings','<b>策略與費用</b>　'+fee,settings,opened)}`;
+    }
     function renderEdge(payload,error=''){
       state.edge=payload||null;
       const p=payload?.policy;
-      renderPolicy(p);
+      const panel=$('edgeHealth'),archive=$('edgeLegacy'),summary=$('policySummary');
+      const opened=new Set(Array.from(panel.querySelectorAll('details[open]'),d=>d.dataset.fold));
+      panel.classList.toggle('is-live',!!p);
+      summary.hidden=!p;
+      $('edgeNote').hidden=!!p;
+      archive.hidden=!p||!payload.legacy_monthly?.length;
+      archive.innerHTML=archive.hidden?'':legacyLights(payload.legacy_monthly,opened);
+      if(p)renderPolicy(payload,opened);
+      else summary.innerHTML='';
+      $('edgeMonths').hidden=!!p&&!p.ready;
+      $('edgeV29').classList.toggle('is-red',!!p&&payload.v29?.level==='red');
       const v29Card=$('edgeV29'),checks=$('edgeChecks'),months=$('edgeMonths'),pills=$('edgeSummaryPills');
       if(!payload){if(pills)pills.innerHTML='<span class="fold-pill">暫無資料</span>';$('edgeNote').textContent=error||'目前沒有策略健康度資料';[v29Card,checks,months].forEach(card=>{card.innerHTML=`<h3>${esc(card.querySelector('h3')?.textContent||'')}</h3><div class="signal-empty">暫時無法讀取。</div>`;});$('edgeUpdated').textContent='';return;}
       const v=payload.v29||{},cur=payload.current,level=v.level||'green',pct=Number(v.pct)||0;
@@ -727,12 +783,19 @@
         const curTxt=p&&!p.ready?(p.issues.length?'現行版本待核':'現行觀察 '+p.total.count+'/30'):cur?(curLight==='green'?'證偽正常':curLight==='yellow'?'弱化觀察':'證偽警報'):'樣本累積中';
         pills.innerHTML=`<span class="fold-pill is-${esc(level)}">全歷史 V29 ${pct.toFixed(0)}%</span><span class="fold-pill is-${esc(curLight)}">${esc(curTxt)}</span>`;
       }
-      $('edgeUpdated').textContent=`計算 ${payload.server_time_display||'-'} Asia/Taipei`;
+      $('edgeUpdated').textContent=`${p?'實戰':'回測'} · ${payload.server_time_display||'-'} 台北時間`;
       const isBacktest=payload.source==='backtest';
       $('edgeNote').textContent=`${payload.source_label||''}｜不受上方篩選影響。V29 保留全歷史，現行版本按進場成交時間分組。${isBacktest?'（回測＝假設機器人照回測成交，到最後一筆為止的健康度）':''}｜${payload.basis_note||''}`;
       if(isBacktest)$('edgeNote').textContent+=payload.snapshot_through?' 現行策略快照截至 '+payload.snapshot_through+'，預掛採穿越 1bp，雙邊合計 10bp，未含資金費。':' 尚無現行版本快照，僅列舊版期間。';
-      v29Card.innerHTML=`<h3>全歷史風險 · V29</h3><div class="edge-big"><b class="text-${level}">${pct.toFixed(0)}%</b><span>${lightName[level]||''}</span></div><canvas id="edgeSpark" role="img" aria-label="近 ${(v.series||[]).length} 筆交易後的健康度變化"></canvas><div class="edge-sub">虛線 ${Number(v.yellow_pct||25).toFixed(0)}%＝黃燈（凍結加碼），紅燈請人工覆核，勿以此判斷新版失效。曲線為近 ${(v.series||[]).length} 筆出場後的回放值${v.min_recent_pct!=null?`，期間最低 ${Number(v.min_recent_pct).toFixed(0)}%`:''}。目前數值來源：${esc(v.cusum_source||'-')}（CUSUM ${Number(v.cusum||0).toFixed(1)}）。${v.replay_pct!=null&&Math.abs(Number(v.replay_pct)-pct)>=5?`曲線是用交易紀錄重算的 ${Number(v.replay_pct).toFixed(0)}%，與機器人狀態檔不同，以大字（狀態檔）為準。`:''}${isBacktest&&v.replay_level_since?`回測自 ${esc(String(v.replay_level_since).slice(0,10))} 起進入${lightName[level]||''}。`:''}${isBacktest&&v.replay_red_episodes!=null?`回測期間共進入紅燈 ${v.replay_red_episodes} 次。`:''}</div>`;
-      if($('edgeHealth').open)drawSpark('edgeSpark',v.series||[],Number(v.yellow_pct)||25);
+      const riskTitle=`<h3>全歷史風險 · V29</h3><div class="edge-big"><b class="text-${level}">${pct.toFixed(0)}%</b><span>${lightName[level]||''}</span></div>`;
+      const chart=`<canvas id="edgeSpark" role="img" aria-label="近 ${(v.series||[]).length} 筆交易後的健康度變化"></canvas><div class="edge-sub">虛線 ${Number(v.yellow_pct||25).toFixed(0)}%＝黃燈（凍結加碼），紅燈請人工覆核，勿以此判斷新版失效。曲線為近 ${(v.series||[]).length} 筆出場後的回放值${v.min_recent_pct!=null?`，期間最低 ${Number(v.min_recent_pct).toFixed(0)}%`:''}。目前數值來源：${esc(v.cusum_source||'-')}（CUSUM ${Number(v.cusum||0).toFixed(1)}）。${v.replay_pct!=null&&Math.abs(Number(v.replay_pct)-pct)>=5?`曲線是用交易紀錄重算的 ${Number(v.replay_pct).toFixed(0)}%，與機器人狀態檔不同，以大字（狀態檔）為準。`:''}${isBacktest&&v.replay_level_since?`回測自 ${esc(String(v.replay_level_since).slice(0,10))} 起進入${lightName[level]||''}。`:''}${isBacktest&&v.replay_red_episodes!=null?`回測期間共進入紅燈 ${v.replay_red_episodes} 次。`:''}</div>`;
+      if(p){
+        const note=level==='red'?' · 請人工覆核':level==='yellow'?' · 凍結加碼':'';
+        const heading=`<b>全歷史風險 V29</b>　<span class="text-${level}">${lampText(level)} ${pct.toFixed(0)}%${note}</span>`;
+        v29Card.innerHTML=edgeFold('risk',heading,chart,opened);
+        v29Card.querySelector('details').addEventListener('toggle',redrawEdgeSpark);
+      }else v29Card.innerHTML=riskTitle+chart;
+      redrawEdgeSpark();
       if(p&&!p.ready){
         checks.innerHTML=`<h3>現行交易品質 · 近 ${Math.min(p.total.count,30)} 筆</h3>
           <div class="edge-item">${lightDot(null)}<b>突破延續</b><strong>${p.effective<5?p.effective+'/5 筆':(p.tp/p.effective*100).toFixed(1)+'%'}</strong><small>TP ${p.tp} 筆 ／ MaxHold ${p.mh} 筆。${p.effective<5?'有效樣本未滿 5 筆。':''}</small></div>
@@ -743,10 +806,15 @@
         const verdict=cur.overall_light==='green'?'無證偽訊號':cur.overall_light==='yellow'?'有弱化訊號，持續觀察（連續兩個有效月非綠時請覆核）':'警報，請人工覆核近期交易';
         checks.innerHTML=`<h3>${p?'現行版本 · 舊刻度參考':'回測檢查'}｜最近 ${cur.trades} 筆</h3>${(cur.items||[]).map(item=>`<div class="edge-item">${lightDot(item.light)}<b>${esc(item.name)}</b><strong class="${item.light?`text-${item.light}`:'muted'}">${item.hp==null?'跳過':`${Number(item.hp).toFixed(0)}%`}</strong><small>${esc(item.note)}</small></div>`).join('')}<div class="edge-item">${lightDot(null)}<b>實盤貼合</b><strong class="muted">另看</strong><small>${esc(payload.fidelity_note||'')}</small></div><div class="edge-verdict is-${cur.overall_light}">總評 ${lightName[cur.overall_light]||''}：${esc(verdict)}；平均每筆 ${money(cur.avg_pnl_200u)}（200U）vs 基準 ${money(cur.baseline_avg_pnl_200u)}</div>${payload.full_window?`<div class="edge-sub">整段回測 ${payload.full_window.trades} 筆：${lightName[payload.full_window.overall_light]||''} ${payload.full_window.overall_hp==null?'':Number(payload.full_window.overall_hp).toFixed(0)+'%'}，平均每筆 ${money(payload.full_window.avg_pnl_200u)}（200U）。回測報告的證偽檢查看的是這個整段結果；上方是最近 ${cur.trades} 筆，看近期有沒有轉弱。</div>`:''}`;
       }
-      const streak=Number(payload.non_green_streak)||0,list=payload.monthly||[],latest=list[list.length-1];
+      if(p){
+        const preview=p.ready?lampText(cur?.overall_light):`突破延續 ${p.effective<5?p.effective+'/5':(100*p.tp/p.effective).toFixed(1)+'%'} · MFE / MAE ${p.sample}/20`;
+        checks.innerHTML=edgeFold('quality',`<b>交易品質</b>　<small>${preview}</small>`,checks.innerHTML,opened);
+        if(!p.ready){months.innerHTML='';return;}
+      }
+      const streak=Number(payload.non_green_streak)||0,list=(payload.monthly||[]).filter(m=>m.status!=='舊版'),latest=list[list.length-1];
       const streakText=p?.issues.length?'資料待核，暫不判定':streak>=2?`連續 ${streak} 個有效月非綠燈，請人工覆核`:streak===1?'1 個有效月非綠燈，持續觀察':p&&!p.ready?'新版樣本累積中':'目前沒有連續非綠燈月份';
       months.innerHTML=`<h3>${p?'現行版本':'回測'} · 月度燈號</h3>
-        <div class="month-chips">${list.map(item=>`<div class="month-chip ${item.in_progress?'is-current':''}" title="${esc(item.month+' · '+item.closed_in_month+' 筆平倉')}"><span>${esc(item.month.slice(2).replace('-','/'))}</span>${lightDot(item.light)}<small>${item.overall_hp==null?esc(item.status||'不足'):Number(item.overall_hp).toFixed(0)+'%'}<br>${item.status==='舊版'?'—':item.closed_in_month+' 筆'}</small></div>`).join('')}</div>
+        <div class="month-chips">${list.map(item=>`<div class="month-chip ${item.in_progress?'is-current':''}" title="${esc(item.month+' · '+item.closed_in_month+' 筆平倉')}"><span>${esc(item.month.slice(2).replace('-','/'))}</span>${lightDot(item.light)}<small>${item.overall_hp==null?esc(item.status||'不足'):Number(item.overall_hp).toFixed(0)+'%'}<br>${item.closed_in_month+' 筆'}</small></div>`).join('')}</div>
         <div class="edge-verdict is-${streak>=2?'red':streak===1?'yellow':'green'}">${esc(streakText)}</div>
         <div class="edge-sub">${esc(payload.freeze_rule||'')}${latest?.in_progress?' 虛線為本月。':''}</div>`;
     }
@@ -1399,10 +1467,11 @@
     document.querySelector('.section-nav a[href="#edgeHealth"]').addEventListener('click',()=>{$('edgeHealth').open=true;});
     document.querySelector('.section-nav a[href="#gkMargin"]').addEventListener('click',()=>{$('gkMargin').open=true;});
     document.querySelector('.section-nav a[href="#v96ShadowPanel"]').addEventListener('click',()=>{$('v96ShadowPanel').open=true;});
-    $('edgeHealth').addEventListener('toggle',()=>{
-      const v=state.edge?.v29;
-      if($('edgeHealth').open&&state.edge)drawSpark('edgeSpark',v?.series||[],Number(v?.yellow_pct)||25);
-    });
+    function redrawEdgeSpark(){
+      const v=state.edge?.v29,fold=$('edgeV29').querySelector('details');
+      if($('edgeHealth').open&&v&&(!fold||fold.open))drawSpark('edgeSpark',v.series||[],Number(v.yellow_pct)||25);
+    }
+    $('edgeHealth').addEventListener('toggle',redrawEdgeSpark);
     $('strategyResearch').addEventListener('toggle',()=>{
       if($('strategyResearch').open){loadLowvol();loadStack();}
     });
