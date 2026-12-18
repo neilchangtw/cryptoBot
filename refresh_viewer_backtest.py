@@ -90,7 +90,7 @@ def refresh_trade_metrics(snapshot_trades: list[dict], metrics_path: Path) -> in
     return len(rows)
 
 
-def main() -> int:
+def refresh_legacy() -> int:
     output_path = Path(os.environ.get("VIEWER_BACKTEST_PATH", str(DEFAULT_OUTPUT))).expanduser()
     if not output_path.is_absolute():
         output_path = (ROOT / output_path).resolve()
@@ -156,6 +156,18 @@ def main() -> int:
         return 0
     print(f"回測逐筆指標已更新：{count} 筆 MAE／MFE／進場 GK。")
     return 0
+
+
+def main() -> int:
+    # 舊報表供切版前歷史。新快照獨立更新，即使舊報表失敗也會嘗試。
+    legacy = refresh_legacy()
+    try:
+        from viewer_snapshot import refresh
+        refresh()
+    except Exception as exc:
+        print(f"現行政策快照失敗，保留上次成功版本：{type(exc).__name__} {exc}", file=sys.stderr)
+        return 1
+    return legacy
 
 
 if __name__ == "__main__":

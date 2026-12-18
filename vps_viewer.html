@@ -256,6 +256,17 @@
     @media (max-width:360px) { .market-price-meta { font-size:9px; } .position-grid { grid-template-columns:1fr; } .gate-row { gap:4px; } .chart-controls #jumpLatestCandle,.chart-controls #resetChartView { min-width:46px; font-size:10px; } }
     @media (prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior:auto !important; transition-duration:.01ms !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; } }
     /* 策略健康度、滾動 MFE、實戰 vs 回測（2026-10 新增；窄螢幕全部單欄） */
+    .policy-strip { display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:12px;margin-top:12px; }
+    .policy-strip[hidden] {display:none}
+    .policy-strip .edge-card {font-size:13px;line-height:1.55}
+    .policy-strip .edge-sub {overflow-wrap:anywhere}
+    .policy-strip h3 {margin:0 0 6px}
+    .policy-strip strong {font-size:20px;font-variant-numeric:tabular-nums}
+    .policy-row {display:flex;gap:6px;justify-content:space-between;align-items:baseline;flex-wrap:wrap}
+    .policy-progress {height:4px;overflow:hidden;background:var(--line-soft);border-radius:3px;margin:7px 0}
+    .policy-progress i {display:block;height:100%;background:var(--muted)}
+    @media(max-width:900px){.policy-strip {grid-template-columns:1fr 1fr}.policy-strip article:first-child{grid-column:1/-1}}
+    @media(max-width:570px){.policy-strip {grid-template-columns:1fr}}
     .edge-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.45fr) minmax(0,1.15fr); gap:12px; margin-top:10px; }
     .edge-card { min-width:0; padding:13px; border:1px solid var(--line-soft); border-radius:11px; background:linear-gradient(145deg,var(--surface),var(--panel)); }
     .edge-card h3 { margin:0 0 8px; font-size:13px; font-weight:600; }
@@ -419,9 +430,10 @@
     <details class="panel panel-fold" id="edgeHealth">
       <summary><span class="fold-title"><h2>策略健康度</h2></span><span class="fold-pills" id="edgeSummaryPills"><span class="fold-pill">讀取中…</span></span></summary>
       <div id="edgeUpdated" class="muted"></div>
+      <div id="policySummary" class="policy-strip" hidden></div>
       <div id="edgeNote" class="analysis-note">讀取中…</div>
       <div class="edge-grid">
-        <article class="edge-card" id="edgeV29" aria-live="polite"><h3>V29 策略健康度</h3><div class="signal-empty">讀取中…</div></article>
+        <article class="edge-card" id="edgeV29" aria-live="polite"><h3>全歷史風險 · V29</h3><div class="signal-empty">讀取中…</div></article>
         <article class="edge-card" id="edgeChecks"><h3>證偽檢查</h3><div class="signal-empty">讀取中…</div></article>
         <article class="edge-card edge-months" id="edgeMonths"><h3>月度燈號</h3><div class="signal-empty">讀取中…</div></article>
       </div>
@@ -682,29 +694,61 @@
       ctx.strokeStyle=colors.blue;ctx.lineWidth=2;ctx.beginPath();points.forEach((p,i)=>{const yy=y(Number(p.pct)||0);if(i)ctx.lineTo(x(i),yy);else ctx.moveTo(x(i),yy);});ctx.stroke();
       const last=points[points.length-1],lv=Number(last.pct)||0;ctx.fillStyle=lv<=0?colors.red:lv<=threshold?colors.orange:colors.green;ctx.beginPath();ctx.arc(x(points.length-1),y(lv),3.5,0,Math.PI*2);ctx.fill();
     }
+    function renderPolicy(p) {
+      const box=$('policySummary');
+      box.hidden=!p;
+      if(!p){box.innerHTML='';return;}
+      const n=p.total.count, bad=p.issues.length>0, sample=p.effective;
+      const label=bad?'設定或帳務待核':p.ready?'樣本已滿':'觀察中';
+      const side=(key,title)=>{
+        const d=p.sides[key];
+        return `<article class="edge-card"><h3>${title} · ${d.count} 筆</h3>
+          <div class="policy-row"><strong class="${d.net>0?'profit':d.net<0?'loss':''}">${esc(money(d.net))}</strong><span>${d.wins} 勝 / ${d.count-d.wins} 未獲利</span></div>
+          <div class="policy-row"><span>MaxHold ${d.mh} 筆</span><b>${esc(money(d.mh_net))}</b></div>
+          <div class="edge-sub">${d.count?'每筆平均 '+esc(money(d.net/d.count)):'尚無平倉'}</div></article>`;
+      };
+      box.innerHTML=`<article class="edge-card"><h3>現行版本 · ${esc(p.start.slice(0,10))} 起</h3>
+        <div class="policy-row"><strong>${label}</strong><b>${n} 筆 · ${esc(money(p.total.net))}</b></div>
+        <div class="policy-progress"><i style="width:${Math.min(n/30*100,100)}%"></i></div>
+        <div class="edge-sub">${bad?esc(p.issues.join('、')):'300U × 20 · N1 ＋ Q20W30 · 預掛 TP · CT5 關'}<br>${p.ready?'近 30 筆自 '+esc(p.since):'累積 '+n+' / 30 筆'}${p.last?' · 最近平倉 '+esc(p.last):''}</div>
+        ${p.low_fee?`<div class="edge-sub">${p.low_fee} 筆費率低於 6bp，請核對佣金。損益沿用交易紀錄。</div>`:''}</article>
+        ${side('L','多單 L')}${side('S','空單 S')}`;
+    }
+
     function renderEdge(payload,error=''){
       state.edge=payload||null;
+      const p=payload?.policy;
+      renderPolicy(p);
       const v29Card=$('edgeV29'),checks=$('edgeChecks'),months=$('edgeMonths'),pills=$('edgeSummaryPills');
       if(!payload){if(pills)pills.innerHTML='<span class="fold-pill">暫無資料</span>';$('edgeNote').textContent=error||'目前沒有策略健康度資料';[v29Card,checks,months].forEach(card=>{card.innerHTML=`<h3>${esc(card.querySelector('h3')?.textContent||'')}</h3><div class="signal-empty">暫時無法讀取。</div>`;});$('edgeUpdated').textContent='';return;}
       const v=payload.v29||{},cur=payload.current,level=v.level||'green',pct=Number(v.pct)||0;
       if(pills){
-        const curLight=cur?.overall_light||'green';
-        const curTxt=cur?(curLight==='green'?'證偽正常':curLight==='yellow'?'弱化觀察':'證偽警報'):'樣本累積中';
-        pills.innerHTML=`<span class="fold-pill is-${esc(level)}">V29 ${pct.toFixed(0)}%</span><span class="fold-pill is-${esc(curLight)}">${esc(curTxt)}</span>`;
+        const curLight=p&&!p.ready?'':cur?.overall_light||'';
+        const curTxt=p&&!p.ready?(p.issues.length?'現行版本待核':'現行觀察 '+p.total.count+'/30'):cur?(curLight==='green'?'證偽正常':curLight==='yellow'?'弱化觀察':'證偽警報'):'樣本累積中';
+        pills.innerHTML=`<span class="fold-pill is-${esc(level)}">全歷史 V29 ${pct.toFixed(0)}%</span><span class="fold-pill is-${esc(curLight)}">${esc(curTxt)}</span>`;
       }
       $('edgeUpdated').textContent=`計算 ${payload.server_time_display||'-'} Asia/Taipei`;
       const isBacktest=payload.source==='backtest';
-      $('edgeNote').textContent=`${payload.source_label||''}｜不受上方日期與方向篩選影響，一律看全部已平倉交易${isBacktest?'（回測＝假設機器人照回測成交，到最後一筆為止的健康度）':''}｜${payload.basis_note||''}`;
-      v29Card.innerHTML=`<h3>V29 策略健康度</h3><div class="edge-big"><b class="text-${level}">${pct.toFixed(0)}%</b><span>${lightName[level]||''}</span></div><canvas id="edgeSpark" role="img" aria-label="近 ${(v.series||[]).length} 筆交易後的健康度變化"></canvas><div class="edge-sub">虛線 ${Number(v.yellow_pct||25).toFixed(0)}%＝黃燈（凍結加碼），0%＝紅燈（退回 200U）。曲線為近 ${(v.series||[]).length} 筆出場後的回放值${v.min_recent_pct!=null?`，期間最低 ${Number(v.min_recent_pct).toFixed(0)}%`:''}。目前數值來源：${esc(v.cusum_source||'-')}（CUSUM ${Number(v.cusum||0).toFixed(1)}）。${v.replay_pct!=null&&Math.abs(Number(v.replay_pct)-pct)>=5?`曲線是用交易紀錄重算的 ${Number(v.replay_pct).toFixed(0)}%，與機器人狀態檔不同，以大字（狀態檔）為準。`:''}${isBacktest&&v.replay_level_since?`回測自 ${esc(String(v.replay_level_since).slice(0,10))} 起進入${lightName[level]||''}。`:''}${isBacktest&&v.replay_red_episodes!=null?`回測期間共進入紅燈 ${v.replay_red_episodes} 次。`:''}</div>`;
+      $('edgeNote').textContent=`${payload.source_label||''}｜不受上方篩選影響。V29 保留全歷史，現行版本按進場成交時間分組。${isBacktest?'（回測＝假設機器人照回測成交，到最後一筆為止的健康度）':''}｜${payload.basis_note||''}`;
+      if(isBacktest)$('edgeNote').textContent+=payload.snapshot_through?' 現行策略快照截至 '+payload.snapshot_through+'，預掛採穿越 1bp，雙邊合計 10bp，未含資金費。':' 尚無現行版本快照，僅列舊版期間。';
+      v29Card.innerHTML=`<h3>全歷史風險 · V29</h3><div class="edge-big"><b class="text-${level}">${pct.toFixed(0)}%</b><span>${lightName[level]||''}</span></div><canvas id="edgeSpark" role="img" aria-label="近 ${(v.series||[]).length} 筆交易後的健康度變化"></canvas><div class="edge-sub">虛線 ${Number(v.yellow_pct||25).toFixed(0)}%＝黃燈（凍結加碼），紅燈請人工覆核，勿以此判斷新版失效。曲線為近 ${(v.series||[]).length} 筆出場後的回放值${v.min_recent_pct!=null?`，期間最低 ${Number(v.min_recent_pct).toFixed(0)}%`:''}。目前數值來源：${esc(v.cusum_source||'-')}（CUSUM ${Number(v.cusum||0).toFixed(1)}）。${v.replay_pct!=null&&Math.abs(Number(v.replay_pct)-pct)>=5?`曲線是用交易紀錄重算的 ${Number(v.replay_pct).toFixed(0)}%，與機器人狀態檔不同，以大字（狀態檔）為準。`:''}${isBacktest&&v.replay_level_since?`回測自 ${esc(String(v.replay_level_since).slice(0,10))} 起進入${lightName[level]||''}。`:''}${isBacktest&&v.replay_red_episodes!=null?`回測期間共進入紅燈 ${v.replay_red_episodes} 次。`:''}</div>`;
       if($('edgeHealth').open)drawSpark('edgeSpark',v.series||[],Number(v.yellow_pct)||25);
-      if(!cur){checks.innerHTML='<h3>證偽檢查</h3><div class="signal-empty">已平倉交易不足，無法評估。</div>';}
+      if(p&&!p.ready){
+        checks.innerHTML=`<h3>現行交易品質 · 近 ${Math.min(p.total.count,30)} 筆</h3>
+          <div class="edge-item">${lightDot(null)}<b>突破延續</b><strong>${p.effective<5?p.effective+'/5 筆':(p.tp/p.effective*100).toFixed(1)+'%'}</strong><small>TP ${p.tp} 筆 ／ MaxHold ${p.mh} 筆。${p.effective<5?'有效樣本未滿 5 筆。':''}</small></div>
+          <div class="edge-item">${lightDot(null)}<b>MFE ／ MAE</b><strong>${p.sample}/20 筆</strong><small>${p.sample===20?p.mfe.toFixed(2)+'% ／ '+p.mae.toFixed(2)+'%':'累積新版資料中'}</small></div>
+          <div class="edge-sub">SafeNet ${p.sn} 筆。${p.issues.length?'資料待核。':'未滿 30 筆，暫不評燈。'}原風險告警持續有效。</div>`;
+      }else if(!cur){checks.innerHTML='<h3>證偽檢查</h3><div class="signal-empty">已平倉交易不足，無法評估。</div>';}
       else{
-        const verdict=cur.overall_light==='green'?'無證偽訊號':cur.overall_light==='yellow'?'有弱化訊號，持續觀察（連續兩個月 🟡 → 凍結加碼）':'證偽警報：檢視是否退回 200U／暫停（V29 SOP）';
-        checks.innerHTML=`<h3>證偽檢查｜最近 ${cur.trades} 筆</h3>${(cur.items||[]).map(item=>`<div class="edge-item">${lightDot(item.light)}<b>${esc(item.name)}</b><strong class="${item.light?`text-${item.light}`:'muted'}">${item.hp==null?'跳過':`${Number(item.hp).toFixed(0)}%`}</strong><small>${esc(item.note)}</small></div>`).join('')}<div class="edge-item">${lightDot(null)}<b>實盤貼合</b><strong class="muted">另看</strong><small>${esc(payload.fidelity_note||'')}</small></div><div class="edge-verdict is-${cur.overall_light}">總評 ${lightName[cur.overall_light]||''}：${esc(verdict)}；平均每筆 ${money(cur.avg_pnl_200u)}（200U）vs 基準 ${money(cur.baseline_avg_pnl_200u)}</div>${payload.full_window?`<div class="edge-sub">整段回測 ${payload.full_window.trades} 筆：${lightName[payload.full_window.overall_light]||''} ${payload.full_window.overall_hp==null?'':Number(payload.full_window.overall_hp).toFixed(0)+'%'}，平均每筆 ${money(payload.full_window.avg_pnl_200u)}（200U）。回測報告的證偽檢查看的是這個整段結果；上方是最近 ${cur.trades} 筆，看近期有沒有轉弱。</div>`:''}`;
+        const verdict=cur.overall_light==='green'?'無證偽訊號':cur.overall_light==='yellow'?'有弱化訊號，持續觀察（連續兩個有效月非綠時請覆核）':'警報，請人工覆核近期交易';
+        checks.innerHTML=`<h3>${p?'現行版本 · 舊刻度參考':'回測檢查'}｜最近 ${cur.trades} 筆</h3>${(cur.items||[]).map(item=>`<div class="edge-item">${lightDot(item.light)}<b>${esc(item.name)}</b><strong class="${item.light?`text-${item.light}`:'muted'}">${item.hp==null?'跳過':`${Number(item.hp).toFixed(0)}%`}</strong><small>${esc(item.note)}</small></div>`).join('')}<div class="edge-item">${lightDot(null)}<b>實盤貼合</b><strong class="muted">另看</strong><small>${esc(payload.fidelity_note||'')}</small></div><div class="edge-verdict is-${cur.overall_light}">總評 ${lightName[cur.overall_light]||''}：${esc(verdict)}；平均每筆 ${money(cur.avg_pnl_200u)}（200U）vs 基準 ${money(cur.baseline_avg_pnl_200u)}</div>${payload.full_window?`<div class="edge-sub">整段回測 ${payload.full_window.trades} 筆：${lightName[payload.full_window.overall_light]||''} ${payload.full_window.overall_hp==null?'':Number(payload.full_window.overall_hp).toFixed(0)+'%'}，平均每筆 ${money(payload.full_window.avg_pnl_200u)}（200U）。回測報告的證偽檢查看的是這個整段結果；上方是最近 ${cur.trades} 筆，看近期有沒有轉弱。</div>`:''}`;
       }
       const streak=Number(payload.non_green_streak)||0,list=payload.monthly||[],latest=list[list.length-1];
-      const streakText=streak>=2?`已連續 ${streak} 個月非綠燈：達到凍結加碼條件`:streak===1?`連續 1 個月非綠燈：下個月仍非綠燈就凍結加碼`:'目前沒有連續非綠燈月份';
-      months.innerHTML=`<h3>月度燈號（每月底回看最近 ${payload.recent_window||30} 筆）</h3><div class="month-chips">${list.map(item=>`<div class="month-chip ${item.in_progress?'is-current':''}" title="${esc(`${item.month}｜${item.light?lightName[item.light]:'樣本不足'}｜當月平倉 ${item.closed_in_month} 筆`)}"><span>${esc(item.month.slice(2).replace('-','/'))}</span>${lightDot(item.light)}<small>${item.overall_hp==null?'不足':`${Number(item.overall_hp).toFixed(0)}%`}</small></div>`).join('')}</div><div class="edge-verdict is-${streak>=2?'red':streak===1?'yellow':'green'}">${esc(streakText)}${latest?.in_progress?'（虛線框為本月，至今為止）':''}</div><div class="edge-sub">${esc(payload.freeze_rule||'')}</div>`;
+      const streakText=p?.issues.length?'資料待核，暫不判定':streak>=2?`連續 ${streak} 個有效月非綠燈，請人工覆核`:streak===1?'1 個有效月非綠燈，持續觀察':p&&!p.ready?'新版樣本累積中':'目前沒有連續非綠燈月份';
+      months.innerHTML=`<h3>${p?'現行版本':'回測'} · 月度燈號</h3>
+        <div class="month-chips">${list.map(item=>`<div class="month-chip ${item.in_progress?'is-current':''}" title="${esc(item.month+' · '+item.closed_in_month+' 筆平倉')}"><span>${esc(item.month.slice(2).replace('-','/'))}</span>${lightDot(item.light)}<small>${item.overall_hp==null?esc(item.status||'不足'):Number(item.overall_hp).toFixed(0)+'%'}<br>${item.status==='舊版'?'—':item.closed_in_month+' 筆'}</small></div>`).join('')}</div>
+        <div class="edge-verdict is-${streak>=2?'red':streak===1?'yellow':'green'}">${esc(streakText)}</div>
+        <div class="edge-sub">${esc(payload.freeze_rule||'')}${latest?.in_progress?' 虛線為本月。':''}</div>`;
     }
     const marginText=t=>{if(t?.margin==null)return '-';const m=Number(t.margin_mult);return `${Number(t.margin).toFixed(0)}U${Number.isFinite(m)&&Math.abs(m-1)>0.01?` ×${m}`:''}`;};
     let gkMarginRequest=0;
@@ -855,7 +899,7 @@
     }
     function drawRolling(id,points,meta){
       const values=(points||[]).flatMap(p=>[numeric(p.rolling_mfe),numeric(p.rolling_mae)]).filter(v=>v!==null);
-      if(!values.length){chartEmpty(id,state.source==='backtest'?'回測逐筆指標尚未產生（需執行 refresh_viewer_backtest.py）':'這段期間沒有 MAE／MFE 資料');$('rollingSummary').textContent='';return;}
+      if(!values.length){chartEmpty(id,state.source==='backtest'?'回測逐筆指標尚未產生（需執行 refresh_viewer_backtest.py）':'本期無完整滾動資料，現行版本需 20 筆');$('rollingSummary').textContent='';return;}
       const median=numeric(meta.history_median_mfe),all=median===null?values:[...values,median],min=Math.min(0,...all),max=Math.max(0,...all),c=chartCanvas(id),frame=chartFrame(c,min,max,'%'),{ctx,pad,colors}=c,n=points.length,x=i=>pad.l+frame.innerW*(n===1?.5:i/(n-1));
       ctx.strokeStyle=colors.text;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(pad.l,frame.y(0));ctx.lineTo(c.width-pad.r,frame.y(0));ctx.stroke();
       if(median!==null){ctx.strokeStyle=colors.muted;ctx.setLineDash([5,4]);ctx.beginPath();ctx.moveTo(pad.l,frame.y(median));ctx.lineTo(c.width-pad.r,frame.y(median));ctx.stroke();ctx.setLineDash([]);}
@@ -863,7 +907,7 @@
       ctx.fillStyle=colors.muted;ctx.fillText(String(points[0].time_display||'').slice(0,10),pad.l,c.height-10);ctx.textAlign='right';ctx.fillText(String(points[n-1].time_display||'').slice(0,10),c.width-pad.r,c.height-10);ctx.textAlign='left';
       const first=numeric(meta.range_first_mfe),last=numeric(meta.range_last_mfe),low=numeric(meta.range_min_mfe),pctText2=v=>v===null?'-':`${v.toFixed(2)}%`;
       const ratio=median&&last!==null?last/median*100:null;
-      $('rollingSummary').textContent=`每點是「到這筆為止最近 ${meta.window||20} 筆」的平均。區間開頭 ${pctText2(first)} → 期末 ${pctText2(last)}，區間最低 ${pctText2(low)}；全歷史中位數 ${pctText2(median)}${ratio===null?'':`，期末約為中位數的 ${ratio.toFixed(0)}%`}。MFE 持續走低代表突破後的延續變弱，通常比 PnL 更早反映。`;
+      $('rollingSummary').textContent=`每點是「到這筆為止最近 ${meta.window||20} 筆」的平均。區間開頭 ${pctText2(first)} → 期末 ${pctText2(last)}，區間最低 ${pctText2(low)}；樣本中位數 ${pctText2(median)}${ratio===null?'':`，期末約為中位數的 ${ratio.toFixed(0)}%`}。MFE 持續走低代表突破後的延續變弱，通常比 PnL 更早反映。`;
     }
     function drawCompare(id,comp){
       const live=comp.live?.curve||[],bt=comp.backtest?.curve||[],all=[...live,...bt];
@@ -877,10 +921,13 @@
     function renderCompare(comp,source){
       const card=$('compareCard');card.hidden=source!=='live';if(source!=='live')return;
       if(!comp||!comp.available){chartEmpty('compareChart',comp?.reason||'沒有回測快照可對照');$('compareStats').innerHTML='';$('compareSummary').textContent=comp?.reason||'';$('compareDetail').innerHTML='';return;}
-      drawCompare('compareChart',comp);
+      const blocked=comp.policy_issues?.length>0;
+      if(blocked)chartEmpty('compareChart','比較待核 · 暫不顯示損益差');
+      else drawCompare('compareChart',comp);
       const gap=numeric(comp.live?.pnl)-numeric(comp.backtest?.pnl),matchBase=Math.max(comp.live?.trades||0,comp.backtest?.trades||0);
-      $('compareStats').innerHTML=`<div><span>實戰</span><b class="${numeric(comp.live?.pnl)>=0?'profit':'loss'}">${esc(money(comp.live?.pnl))}</b><span>${comp.live?.trades||0} 筆</span></div><div><span>回測快照</span><b class="${numeric(comp.backtest?.pnl)>=0?'profit':'loss'}">${esc(money(comp.backtest?.pnl))}</b><span>${comp.backtest?.trades||0} 筆</span></div><div><span>差距（實戰 − 回測）</span><b class="${gap>=0?'profit':'loss'}">${esc(money(gap))}</b><span>吻合筆數的成交差 ${esc(money(comp.matched_pnl_gap))}</span></div><div><span>逐筆吻合</span><b>${comp.matched}/${matchBase}</b><span>出場原因不同 ${comp.exit_reason_mismatch||0} 筆</span></div>`;
-      $('compareSummary').textContent=`同一日期與方向篩選下，兩邊都按平倉時間累積。吻合＝方向與進場成交時刻相同；「成交差」只算吻合的交易，反映滑價、手續費與出場價差。${comp.coverage_note?`${comp.coverage_note}。`:''}`;
+      $('compareStats').innerHTML=blocked?`<div><span>進場配對</span><b>${comp.matched}/${matchBase}</b></div><div><span>保證金不同</span><b>${comp.margin_mismatch}</b></div><div><span>出場原因不同</span><b>${comp.exit_reason_mismatch}</b></div><div><span>出場時間不同</span><b>${comp.exit_time_mismatch}</b></div>`:`<div><span>實戰</span><b class="${numeric(comp.live?.pnl)>=0?'profit':'loss'}">${esc(money(comp.live?.pnl))}</b><span>${comp.live?.trades||0} 筆</span></div><div><span>回測快照</span><b class="${numeric(comp.backtest?.pnl)>=0?'profit':'loss'}">${esc(money(comp.backtest?.pnl))}</b><span>${comp.backtest?.trades||0} 筆</span></div><div><span>差距（實戰 − 回測）</span><b class="${gap>=0?'profit':'loss'}">${esc(money(gap))}</b><span>配對淨額差 ${esc(money(comp.matched_pnl_gap))}</span></div><div><span>逐筆吻合</span><b>${comp.matched}/${matchBase}</b><span>出場原因不同 ${comp.exit_reason_mismatch||0} 筆</span></div>`;
+      $('compareSummary').textContent=blocked?comp.policy_issues.join('、')+'。僅保留逐筆核對。':`同一日期與方向篩選下，兩邊都按平倉時間累積。吻合＝方向與進場成交時刻相同；配對淨額差包含成交價與費用假設，資金費另計。${comp.coverage_note?`${comp.coverage_note}。`:''}`;
+      if(comp.snapshot_through)$('compareSummary').textContent+=' 現行快照截至 '+comp.snapshot_through+'，手續費按名目合計 10bp，未含資金費。';
       const item=t=>`<li>#${esc(t.number)} ${t.side==='L'?'Long':'Short'} ${esc(t.entry_time_display)}｜${esc(t.exit_reason_label||t.exit_reason)}｜${esc(money(t.pnl))}</li>`;
       const parts=[];if(comp.live_only?.length)parts.push(`<details><summary>只有實戰有的交易（${comp.live_only.length}）</summary><ul>${comp.live_only.map(item).join('')}</ul></details>`);if(comp.backtest_only?.length)parts.push(`<details><summary>只有回測有的交易（${comp.backtest_only.length}）：實盤可能漏單或被風控擋下</summary><ul>${comp.backtest_only.map(item).join('')}</ul></details>`);
       $('compareDetail').innerHTML=parts.join('');

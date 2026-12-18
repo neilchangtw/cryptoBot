@@ -199,3 +199,13 @@ sudo systemctl daemon-reload
 ```
 
 這些操作不會停止或修改 `cryptobot.service`，也不會刪除交易資料。
+
+## V103 實戰版本監控
+
+現行政策從台北成交時間 2026/12/01 00:00 起算。全歷史 V29 讀機器人狀態，保留原警戒，不回寫狀態或更改 Telegram。現行版多空分開列實際損益。滿 30 筆才顯示原刻度評分，TP 加普通 MaxHold 不滿五筆跳過延續評分。近 20 筆 MFE、MAE 不跨版。月份以平倉歸屬，當月只預覽，無新增平倉時不增加也不解除連續警戒。低於 6bp 為佣金覆核提示，沒有自動改帳。
+
+每小時由既有 cryptoviewer-backtest-refresh.service 更新。保留 12 月前舊快照，Viewer 將十二月起的資料改由 data/viewer_current_policy.json 讀入。viewer_snapshot.py 使用實盤狀態檔、預掛開關、切版前連敗及冷卻、連續 18,254 根小時 K 暖機和 15 分鐘價格重播。政策與經確認的 300U ×20、N1、Q20W30、CT5 關、預掛 TP 設定不符就拒發新快照，原子更新保留最後成功資料。舊的 backtest_trades.txt 仍為歷史用途，不可單獨拿來評估改版後績效。
+
+重播以小時收盤進場，預掛穿越 1bp 視為按目標成交，15 分同棒先停損，雙邊手續費按目標名目合計 10bp，無額外 5U 緩衝，不含資金費。實際部分成交、排隊與滑價及小時內波動先後仍可能造成偏差。政策、暖機、費用、配對、名目或出場待核時保留配對資訊，暫停損益差額。新策略上線前須另建版本邊界及設定，避免把新舊紀錄混用。
+
+部署後只重啟 cryptoviewer，執行 cryptoviewer-backtest-refresh.service。由本機 /api/edge?source=live 核對 policy 及 v29，並查 /api/analysis 的 comparison。原本服務與計時器不需更改。

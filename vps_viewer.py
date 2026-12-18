@@ -37,6 +37,7 @@ from urllib.request import Request, urlopen
 import entry_overlays
 from labels import exit_label
 import viewer_gk_margin
+import viewer_policy as vp
 import viewer_lowvol_shadow
 import viewer_stack_shadow
 
@@ -248,6 +249,9 @@ def _trade_row(raw: dict, index: int) -> dict | None:
         "hold_hours": _number(raw.get("hold_hours"), None),
         "pnl": pnl,
         "gross_pnl": _number(raw.get("gross_pnl_usd"), None),
+        "gross_record": _number(raw.get("gross_pnl_usd"), None),
+        "commission": _number(raw.get("commission_usd"), None),
+        "recorded_mult": _number(raw.get("entry_margin_mult"), None),
         "entry_margin": _number(raw.get("entry_margin"), None),
         "entry_margin_mult": _number(raw.get("entry_margin_mult"), None),
         "entry_notional": _number(raw.get("entry_notional"), None),
@@ -616,9 +620,18 @@ class DataStore:
             self._artifact_cache[key] = (sig, rows)
         return rows, None
 
+    def policy_snapshot(self):
+        path = self.backtest_path.parent / vp.SNAPSHOT
+        if not path.is_file():
+            return {}
+        meta, err = _read_json(path)
+        return meta if not err and isinstance(meta, dict) and isinstance(meta.get("rows"), list) else {}
+
     def trades(self, source="live"):
         path = self.source_path(source)
         mtime = _mtime(path)
+        if source == "backtest" and mtime is not None:
+            mtime = (mtime, _mtime(path.parent / vp.SNAPSHOT), _mtime(self.backtest_metrics_path))
         with self._lock:
             cached = self._trades_cache.get(source)
             if cached and mtime is not None and mtime == cached[0]:
@@ -646,6 +659,17 @@ class DataStore:
             )
         if source == "backtest":
             self._merge_backtest_metrics(rows)
+            meta = self.policy_snapshot()
+            # 切版後舊版的固定排程結果永不冒充現行策略。
+            rows = [r for r in rows if not vp.current(r)]
+            if meta.get("version") == vp.VERSION and meta.get("policy") == vp.EXPECTED:
+                for raw in meta["rows"]:
+                    row = _trade_row(raw, len(rows)+1)
+                    if row and vp.current(row) and row["closed"]:
+                        row["exit_reason_label"] = exit_label(row["exit_reason"], code_first=True)
+                        _attach_size(row, schedule)
+                        row["size_source"] = "現行策略快照"
+                        rows.append(row)
         rows.sort(key=lambda row: row["entry_time_utc"] or "")
         with self._lock:
             self._trades_cache[source] = (mtime, rows)
@@ -1459,7 +1483,9 @@ class DataStore:
             if row.get("mae_pct") is not None and row.get("mfe_pct") is not None
         ]
 
-        rolling_values = [value["rolling_mfe"] for value in rolling.values() if value.get("rolling_mfe") is not None]
+        current_ids = {str(r["id"]) for r in closed if vp.current(r)}
+        rolling_values = [v["rolling_mfe"] for key,v in rolling.items()
+                          if v.get("rolling_mfe") is not None and (not current_ids or key in current_ids)]
         in_range = [point["rolling_mfe"] for point in equity if point.get("rolling_mfe") is not None]
         rolling_summary = {
             "window": ROLLING_WINDOW,
@@ -1542,6 +1568,9 @@ class DataStore:
             return round(sum(valid) / len(valid), 4) if len(valid) >= min_count else None
 
         for row in self._closed_sorted(source, side, basis):
+            if window and vp.current(row) != vp.current(window[-1]):
+                window.clear()
+            min_count = ROLLING_WINDOW if vp.current(row) else 5
             window.append(row)
             window = window[-ROLLING_WINDOW:]
             result[str(row.get("id"))] = {
@@ -1594,6 +1623,28 @@ class DataStore:
             "exit_reason_label": row.get("exit_reason_label"),
             "pnl": row.get("pnl"),
         }
+        problems, meta = [], {}
+        if _date_label(end - timedelta(microseconds=1)) >= vp.START[:10]:
+            live_state, _ = _read_json(STATE_PATH)
+            now = _utcnow()
+            problems.extend(vp.runtime(live_state, INSTANCE_DIR, now))
+            meta = self.policy_snapshot()
+            problem = vp.snapshot_error(meta, live_state, now)
+            if problem:
+                problems.append(problem)
+            if any(not vp.current(r) for r in live_sorted + backtest_closed):
+                problems.append("跨版本，請限縮至 12/01 後")
+            errors, low_fee = vp.audit([r for r in live_sorted if vp.current(r)])
+            problems.extend(errors)
+            if low_fee:
+                problems.append(f"{low_fee} 筆費率偏低待核")
+            if any(_exit_code(a["exit_reason"]) != _exit_code(b["exit_reason"]) or
+                   a["exit_time_display"] != b["exit_time_display"] for a,b in matched):
+                problems.append("出場時間或原因不同")
+            if any(a.get("margin") != b.get("margin") for a,b in matched):
+                problems.append("配對保證金不同")
+            if len(matched) != len(live_sorted) or len(matched) != len(backtest_closed):
+                problems.append("交易未完整配對")
         bounds = self.available_date_bounds("backtest")
         coverage_note = None
         if bounds.get("min_date") and _date_label(start) < bounds["min_date"]:
@@ -1603,7 +1654,11 @@ class DataStore:
             "live": {"trades": len(live_sorted), "pnl": round(sum(float(r["pnl"]) for r in live_sorted), 6), "curve": curve(live_sorted)},
             "backtest": {"trades": len(backtest_closed), "pnl": round(sum(float(r["pnl"]) for r in backtest_closed), 6), "curve": curve(backtest_closed)},
             "matched": len(matched),
-            "matched_pnl_gap": round(sum(float(live["pnl"]) - float(bt["pnl"]) for live, bt in matched), 6),
+            "policy_issues": problems,
+            "snapshot_through": meta.get("through"),
+            "exit_time_mismatch": sum(a["exit_time_display"]!=b["exit_time_display"] for a,b in matched),
+            "margin_mismatch": sum(a.get("margin")!=b.get("margin") for a,b in matched),
+            "matched_pnl_gap": None if problems else round(sum(float(live["pnl"]) - float(bt["pnl"]) for live, bt in matched), 6),
             "exit_reason_mismatch": sum(
                 1 for live, bt in matched if _exit_code(live.get("exit_reason")) != _exit_code(bt.get("exit_reason"))
             ),
@@ -1680,21 +1735,39 @@ class DataStore:
         monthly = []
         for label in months:
             subset = [row for row in rows if exit_month(row) <= label][-EDGE_RECENT_TRADES:]
-            result = evaluate(subset) if len(subset) >= 10 else None
+            added = sum(1 for row in rows if exit_month(row) == label)
+            result = evaluate(subset) if added and len(subset) >= 10 else None
             monthly.append({
                 "month": label,
                 "in_progress": source == "live" and label == last_month,
-                "closed_in_month": sum(1 for row in rows if exit_month(row) == label),
+                "closed_in_month": added, "status": "無平倉" if not added else "樣本不足",
                 "overall_hp": result["overall_hp"] if result else None,
                 "light": result["overall_light"] if result else None,
                 "avg_pnl_200u": result["avg_pnl_200u"] if result else None,
             })
         streak = 0
         for item in reversed(monthly):
+            if item["in_progress"] or not item["closed_in_month"]:
+                continue
             if item["light"] in {"yellow", "red"}:
                 streak += 1
             else:
                 break
+
+        policy_info = None
+        if source == "live":
+            live_state, _ = _read_json(STATE_PATH)
+            version_rows = [r for r in rows if vp.current(r)]
+            issues, low_fee = vp.audit(version_rows)
+            issues.extend(vp.runtime(live_state, INSTANCE_DIR, _utcnow()))
+            if any(vp.current(r) and r.get("exit_time_utc") and not r["closed"]
+                   for r in self.trades("live")):
+                issues.append("平倉損益缺漏")
+            policy_info = vp.summarize(version_rows, issues, low_fee, _exit_code, cusum_k)
+            today = _utcnow()
+            monthly, streak = vp.months(version_rows, today, evaluate, bool(policy_info["issues"]))
+            if version_rows or live_state and live_state.get("entry_policy"):
+                current = evaluate(version_rows[-EDGE_RECENT_TRADES:]) if policy_info["ready"] else None
 
         # V29 健康度：實戰以機器人狀態檔為準；回測（或狀態檔缺值）以同公式回放。
         replay = 0.0
@@ -1732,13 +1805,15 @@ class DataStore:
             "source": source,
             "source_label": self.source_label(source),
             "server_time_display": _display_time(datetime.now(timezone.utc)),
+            "policy": policy_info,
+            "snapshot_through": self.policy_snapshot().get("through") if source=="backtest" else None,
             "recent_window": EDGE_RECENT_TRADES,
             "current": current,
             # 回測報告（run_backtest.py）的證偽檢查是看整段交易；健康度卡片看最近 30 筆，兩者並列避免誤讀。
             "full_window": evaluate(rows) if source == "backtest" else None,
             "monthly": monthly,
             "non_green_streak": streak,
-            "freeze_rule": "連續兩個月 🟡（或更差）→ 凍結加碼；🔴 → 檢視是否退回 200U／暫停（V29 SOP）",
+            "freeze_rule": "連續兩個有效月非綠燈時請人工覆核。當月僅預覽，無平倉月份不累計也不解除。",
             "v29": {
                 "pct": round(pct, 1),
                 "level": level,
@@ -1752,7 +1827,7 @@ class DataStore:
                 "series": recent_series,
             },
             "fidelity_note": "實盤貼合需執行回測引擎，Viewer 不跑；請看「實戰 vs 回測」卡片，或在 VPS 執行 analyze.py。",
-            "basis_note": "Edge／尾部金額一律換算為 200U 保證金基準（實際 PnL × $4,000 ÷ 當筆名目）。",
+            "basis_note": "強度與尾部以 4,000U 名目正規化，另列實際損益。",
         }
 
     def _refresh_lowvol_bars(self):
