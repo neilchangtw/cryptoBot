@@ -1,6 +1,6 @@
 # 現行實盤資料與策略規格
 
-> 最後同步：2026-12-17。程式真實來源為 `strategy.py`、`entry_overlays.py`、`executor.py`、`recorder.py` 與 `paths.py`；本文件是給維運與分析使用的現行規格摘要。舊版 V5/V10 的 OR 進場、100U 保證金與多個 S 子策略已退役，不可再據此判讀實盤紀錄。
+> 最後同步：2026-12-18。程式真實來源為 `strategy.py`、`entry_overlays.py`、`executor.py`、`recorder.py` 與 `paths.py`；本文件是給維運與分析使用的現行規格摘要。舊版 V5/V10 的 OR 進場、100U 保證金與多個 S 子策略已退役，不可再據此判讀實盤紀錄。
 
 ## 1. 運行範圍與資金
 
@@ -167,7 +167,7 @@ V96 SHADOW 是獨立的前瞻觀察旁路模組（`v96_shadow.py`），**純屬�
 ## 9. 維運與研究文件的分工
 
 - 真實線上策略、風控與部署狀態：本文件、[AGENTS.md](../AGENTS.md)（跨 AI 單一真實來源）。
-- 完整跨輪研究台帳（V46～V99，含 F0／F1 前瞻）：[research_results/trial_ledger.md](research_results/trial_ledger.md)。
+- 完整跨輪研究台帳（V46～V100，含 F0／F1 前瞻）：[research_results/trial_ledger.md](research_results/trial_ledger.md)。
 - VPS 唯讀 Web Viewer 規格：[vps_viewer.md](vps_viewer.md)。
 - 完整早期回測歷史摘要：[backtest_history.md](backtest_history.md)。
 - 2026-08 診斷的原始結論、敏感度表、2,000 天結果與未來稽核清單：[v34_dialogue_research.md](v34_dialogue_research.md)。
