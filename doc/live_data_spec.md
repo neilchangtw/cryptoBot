@@ -18,6 +18,8 @@
 
 ### N1＋Q20W30 進場覆蓋（2026-12-01 實盤已啟用）
 
+> [V103 稽核](research_results/v103/v103_conclusion.md) 於 12/18 核對實盤使用預掛 TP、300U ×20、N1 與 Q20W30，CT5 關閉。當日 Viewer 自動快照的十二月交易均為 200U。修復前請勿將損益差解讀為執行偏差。版本分流仍為研究原型。
+
 2026-12-17 稽核確認 VPS 以 300U 為基準，20 倍槓桿。以下為當日設定摘錄。
 
 ```dotenv
@@ -167,7 +169,7 @@ V96 SHADOW 是獨立的前瞻觀察旁路模組（`v96_shadow.py`），**純屬�
 ## 9. 維運與研究文件的分工
 
 - 真實線上策略、風控與部署狀態：本文件、[AGENTS.md](../AGENTS.md)（跨 AI 單一真實來源）。
-- 完整跨輪研究台帳（V46～V102，含 F0／F1 前瞻）：[research_results/trial_ledger.md](research_results/trial_ledger.md)。
+- 完整跨輪研究台帳（V46～V103，含 F0／F1 前瞻）：[research_results/trial_ledger.md](research_results/trial_ledger.md)。
 - VPS 唯讀 Web Viewer 規格：[vps_viewer.md](vps_viewer.md)。
 - 完整早期回測歷史摘要：[backtest_history.md](backtest_history.md)。
 - 2026-08 診斷的原始結論、敏感度表、2,000 天結果與未來稽核清單：[v34_dialogue_research.md](v34_dialogue_research.md)。

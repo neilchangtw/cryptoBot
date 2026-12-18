@@ -6,7 +6,7 @@
 
 1. **[AGENTS.md](AGENTS.md)** — 頂部「AI 快速導讀（2026-12-18 同步）」＋目錄結構＋目前實盤／SHADOW 狀態。
 2. **[doc/live_data_spec.md](doc/live_data_spec.md)** — 現行實盤資料與策略規格（V14+R+V25-D＋N1＋Q20W30＋V96 SHADOW 隔離規格）。
-3. **[doc/research_results/trial_ledger.md](doc/research_results/trial_ledger.md)** — V46～V102 跨輪試驗台帳與前瞻試驗（F0、F1）紀錄。
+3. **[doc/research_results/trial_ledger.md](doc/research_results/trial_ledger.md)** — V46～V103 跨輪試驗台帳與前瞻試驗（F0、F1）紀錄。
 4. 若涉及網頁檢視介面：再讀 **[doc/vps_viewer.md](doc/vps_viewer.md)**。
 
 ## 現行狀態速覽（以 AGENTS.md 為準）
@@ -16,7 +16,7 @@
 - **前瞻 SHADOW（對實盤零影響）**：
   - **F0**：V44 三合一 shadow（2026-10-31 起）。
   - **F1**：**V96 短線＋波段多單（SHADOW）**（2026-12-02 起，`v96_shadow.py`，`$1500` 本金基準，Telegram `/v96`、CLI `check_v96_shadow.py`、Viewer `/api/v96shadow`）。
-- **最新研究版本**：已完成至 **V102**（T132 五組策略稽核，資金風險未過），下一個新研究版本請從 **V103** 起編。
+- **最新研究版本**：已完成至 **V103**（T133 十二月實戰監控稽核，新門檻未通過），下一個新研究版本請從 **V104** 起編。
 
 ## 不可違反的硬規則
 
